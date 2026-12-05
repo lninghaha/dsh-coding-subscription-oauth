@@ -8,6 +8,7 @@ export { acquireCodingOAuthRuntime, CODING_OAUTH_CORE_ABI, } from "dsh-coding-oa
 export { createCodingOAuthAdapter, createGrokBuildAdapter, preferredGrokBuildModel } from "./adapter.js";
 export type { AliasLlmRoutePolicy } from "./alias-adapter.js";
 export { AliasLlmAdapter } from "./alias-adapter.js";
+export { ANTIGRAVITY_DELEGATE_TOOL, ANTIGRAVITY_EFFORTS, ANTIGRAVITY_MODES, ANTIGRAVITY_PROMPT_MAX_LENGTH, ANTIGRAVITY_TIMEOUT_MS_DEFAULT, ANTIGRAVITY_TIMEOUT_MS_MAX, ANTIGRAVITY_TIMEOUT_MS_MIN, type AntigravityDelegateInput, type AntigravityDelegateResult, type AntigravityEffort, type AntigravityMode, type AntigravitySubagentRunner, buildAntigravityArgs, createAntigravitySubagentRunner, parseAntigravityOutput, } from "./antigravity-subagent.js";
 export type { GrokBuildAuthStatus } from "./auth.js";
 export { grokBuildAuthStatus, importGrokBuildFromGrok, importGrokBuildSession, loginGrokBuild, loginGrokBuildSession, logoutGrokBuild, } from "./auth.js";
 export type { CodingOAuthWebStatus, GrokBuildLoginMethod, GrokBuildWebAuthStatus, LoginChallenge, SubscriptionLoginChallenge, SubscriptionWebAuthStatus, } from "./auth-routes.js";

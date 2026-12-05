@@ -130,6 +130,7 @@ export const CAPABILITY_TOGGLES: readonly {
 	{ key: "codexFast", label: "capCodexFast", hint: "capCodexFastHint" },
 	{ key: "grokImagineImage", label: "capGrokImagineImage", hint: "capGrokImagineImageHint" },
 	{ key: "grokImagineVideo", label: "capGrokImagineVideo", hint: "capGrokImagineVideoHint" },
+	{ key: "antigravitySubagent", label: "capAntigravitySubagent", hint: "capAntigravitySubagentHint" },
 ];
 
 export const CAPABILITY_LIMITS: readonly {

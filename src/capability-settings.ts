@@ -23,6 +23,7 @@ export const CAPABILITY_FLAG_KEYS = [
 	"codexFast",
 	"grokImagineImage",
 	"grokImagineVideo",
+	"antigravitySubagent",
 ] as const;
 
 /** Conservative numeric limits persisted beside the flags. */
@@ -46,6 +47,7 @@ export interface CapabilitySettings {
 	readonly codexFast: boolean;
 	readonly grokImagineImage: boolean;
 	readonly grokImagineVideo: boolean;
+	readonly antigravitySubagent: boolean;
 	readonly searchResults: number;
 	readonly imageCount: number;
 	readonly videoArtifactTtlMs: number;
@@ -75,6 +77,7 @@ export const DEFAULT_CAPABILITY_SETTINGS: CapabilitySettings = Object.freeze({
 	codexFast: false,
 	grokImagineImage: false,
 	grokImagineVideo: false,
+	antigravitySubagent: false,
 	searchResults: CAPABILITY_SETTINGS_BOUNDS.searchResults.default,
 	imageCount: CAPABILITY_SETTINGS_BOUNDS.imageCount.default,
 	videoArtifactTtlMs: CAPABILITY_SETTINGS_BOUNDS.videoArtifactTtlMs.default,
@@ -93,6 +96,7 @@ export const CapabilitySettingsSchema = Schema.object({
 	codexFast: Schema.boolean().default(false),
 	grokImagineImage: Schema.boolean().default(false),
 	grokImagineVideo: Schema.boolean().default(false),
+	antigravitySubagent: Schema.boolean().default(false),
 	searchResults: Schema.number()
 		.step(1)
 		.min(CAPABILITY_SETTINGS_BOUNDS.searchResults.min)
@@ -248,6 +252,7 @@ export function capabilityFlags(settings: CapabilitySettings): Pick<CapabilitySe
 		codexFast: settings.codexFast,
 		grokImagineImage: settings.grokImagineImage,
 		grokImagineVideo: settings.grokImagineVideo,
+		antigravitySubagent: settings.antigravitySubagent,
 	};
 }
 
@@ -291,6 +296,7 @@ export function normalizeCapabilitySettings(input?: unknown): CapabilitySettings
 		codexFast: patch.codexFast ?? DEFAULT_CAPABILITY_SETTINGS.codexFast,
 		grokImagineImage: patch.grokImagineImage ?? DEFAULT_CAPABILITY_SETTINGS.grokImagineImage,
 		grokImagineVideo: patch.grokImagineVideo ?? DEFAULT_CAPABILITY_SETTINGS.grokImagineVideo,
+		antigravitySubagent: patch.antigravitySubagent ?? DEFAULT_CAPABILITY_SETTINGS.antigravitySubagent,
 		searchResults: patch.searchResults ?? DEFAULT_CAPABILITY_SETTINGS.searchResults,
 		imageCount: patch.imageCount ?? DEFAULT_CAPABILITY_SETTINGS.imageCount,
 		videoArtifactTtlMs: patch.videoArtifactTtlMs ?? DEFAULT_CAPABILITY_SETTINGS.videoArtifactTtlMs,
@@ -312,6 +318,7 @@ export function normalizeCapabilitySettingsPatch(input?: unknown): CapabilitySet
 		codexFast?: boolean;
 		grokImagineImage?: boolean;
 		grokImagineVideo?: boolean;
+		antigravitySubagent?: boolean;
 		searchResults?: number;
 		imageCount?: number;
 		videoArtifactTtlMs?: number;
@@ -325,6 +332,7 @@ export function normalizeCapabilitySettingsPatch(input?: unknown): CapabilitySet
 	assignFlag(patch, "codexFast", flags["codexFast"]);
 	assignFlag(patch, "grokImagineImage", flags["grokImagineImage"]);
 	assignFlag(patch, "grokImagineVideo", flags["grokImagineVideo"]);
+	assignFlag(patch, "antigravitySubagent", flags["antigravitySubagent"]);
 	assignLimit(patch, "searchResults", flags["searchResults"]);
 	assignLimit(patch, "imageCount", flags["imageCount"]);
 	assignLimit(patch, "videoArtifactTtlMs", flags["videoArtifactTtlMs"]);

@@ -55,8 +55,13 @@ export function CapabilitiesTab({
 	onFocusDependency,
 	onPatchCapability,
 }: CapabilitiesTabProps) {
-	const codexToggles = CAPABILITY_TOGGLES.filter((item) => scope !== "grok" && !item.key.startsWith("grokImagine"));
+	const codexToggles = CAPABILITY_TOGGLES.filter(
+		(item) => scope !== "grok" && !item.key.startsWith("grokImagine") && item.key !== "antigravitySubagent",
+	);
 	const imagineToggles = CAPABILITY_TOGGLES.filter((item) => scope !== "codex" && item.key.startsWith("grokImagine"));
+	const antigravityToggles = CAPABILITY_TOGGLES.filter(
+		(item) => scope === undefined && item.key === "antigravitySubagent",
+	);
 
 	return (
 		<section style={cardStyle} aria-labelledby={`coding-oauth-capabilities-title-${scope ?? "all"}`}>
@@ -202,6 +207,45 @@ export function CapabilitiesTab({
 							);
 						})}
 					</ul>
+					{antigravityToggles.length === 0 ? null : (
+						<>
+							<h4 style={{ ...titleStyle, fontSize: 14 }}>{t("antigravitySubagentSectionTitle")}</h4>
+							<ul style={listStyle}>
+								{antigravityToggles.map((item) => {
+									const checked = capabilities.value[item.key];
+									const disabled = capabilitiesBusy || !capabilities.writable;
+									const switchId = `cap-switch-${item.key}`;
+									return (
+										<li key={item.key}>
+											<div style={{ ...rowStyle, alignItems: "flex-start" }}>
+												<label
+													htmlFor={switchId}
+													style={{ flex: "1 1 360px", cursor: disabled ? "default" : "pointer" }}
+												>
+													<span style={{ display: "block", fontSize: 14, color: "var(--dsw-alias-label-primary)" }}>
+														{t(item.label)}
+													</span>
+													<span id={`cap-hint-${item.key}`} style={{ display: "block", ...hintStyle }}>
+														{t(item.hint)}
+													</span>
+												</label>
+												<ToggleSwitch
+													id={switchId}
+													checked={checked}
+													disabled={disabled}
+													ariaLabel={t(item.label)}
+													ariaDescribedBy={`cap-hint-${item.key}`}
+													onChange={(next) => {
+														void onPatchCapability(item.key, next);
+													}}
+												/>
+											</div>
+										</li>
+									);
+								})}
+							</ul>
+						</>
+					)}
 					<div style={nestedStyle}>
 						<h4 style={{ ...titleStyle, fontSize: 14 }}>{t("capabilityLimitsTitle")}</h4>
 						<p style={hintStyle}>{t("capabilityLimitsHint")}</p>

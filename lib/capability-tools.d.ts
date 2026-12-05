@@ -5,12 +5,14 @@
  * @module dsh-coding-subscription-oauth/capability-tools
  */
 import type { ToolDefinition, ToolRunContext } from "@deepseek-ai/dsh-tools";
+import { type AntigravitySubagentRunner } from "./antigravity-subagent.js";
 import { type CapabilitySettings } from "./capability-settings.js";
 import type { CodexAuthSession } from "./codex-http.js";
 import { type CodexImageAttachmentStore, type CodexImageController, type CodexImageRoute, type CodexImageRoutePolicy, type CodexImageSessionContext } from "./codex-images.js";
 import { type GrokImagineClient } from "./grok-imagine.js";
 export declare const CODEX_IMAGE_GENERATE_TOOL = "codex_image_generate";
 export declare const CODEX_IMAGE_EDIT_TOOL = "codex_image_edit";
+export { ANTIGRAVITY_DELEGATE_TOOL } from "./antigravity-subagent.js";
 export { GROK_IMAGINE_IMAGE_TOOL, GROK_IMAGINE_VIDEO_STATUS_TOOL, GROK_IMAGINE_VIDEO_TOOL, } from "./grok-imagine.js";
 /** Shared client surface; production passes one `GrokImagineClient` so video status can see started jobs. */
 export type CapabilityImagineClient = Pick<GrokImagineClient, "generateImage" | "startVideo" | "videoStatus">;
@@ -42,6 +44,7 @@ export interface CapabilityToolsOptions {
     readonly auth: CodexAuthSession;
     readonly attachments: CodexImageAttachmentStore;
     readonly imagine: CapabilityImagineClient;
+    readonly antigravity?: AntigravitySubagentRunner;
     readonly createCodexController?: CreateCodexImageController;
     readonly resolveCodexImageRoute?: ResolveCodexImageRoute;
 }
@@ -51,5 +54,5 @@ export interface CapabilityToolsOptions {
  * peer is loaded only after Cordis has composed the optional `tools` service.
  */
 export declare function createCapabilityTools(options: CapabilityToolsOptions): Promise<readonly ToolDefinition[]>;
-export declare const CAPABILITY_TOOL_NAMES: readonly ["codex_image_generate", "codex_image_edit", "grok_imagine_image", "grok_imagine_video", "grok_imagine_video_status"];
+export declare const CAPABILITY_TOOL_NAMES: readonly ["codex_image_generate", "codex_image_edit", "grok_imagine_image", "grok_imagine_video", "grok_imagine_video_status", "antigravity_delegate"];
 //# sourceMappingURL=capability-tools.d.ts.map

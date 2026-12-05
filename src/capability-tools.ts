@@ -8,6 +8,20 @@
 import type { ImageAttachmentRef } from "@deepseek-ai/dsh-attachment";
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { ToolDefinition, ToolRunContext } from "@deepseek-ai/dsh-tools";
+import {
+	ANTIGRAVITY_DELEGATE_TOOL,
+	ANTIGRAVITY_EFFORTS,
+	ANTIGRAVITY_MODES,
+	ANTIGRAVITY_PROMPT_MAX_LENGTH,
+	ANTIGRAVITY_TIMEOUT_MS_MAX,
+	ANTIGRAVITY_TIMEOUT_MS_MIN,
+	type AntigravityDelegateInput,
+	type AntigravityEffort,
+	type AntigravityMode,
+	type AntigravitySubagentRunner,
+	createAntigravitySubagentRunner,
+	validateAntigravityInput,
+} from "./antigravity-subagent.ts";
 import { CAPABILITY_SETTINGS_BOUNDS, type CapabilitySettings } from "./capability-settings.ts";
 import type { CodexAuthSession } from "./codex-http.ts";
 import {
@@ -58,6 +72,7 @@ import { imagineMediaPath, type MediaArtifactMeta } from "./media-store.ts";
 export const CODEX_IMAGE_GENERATE_TOOL = "codex_image_generate";
 export const CODEX_IMAGE_EDIT_TOOL = "codex_image_edit";
 
+export { ANTIGRAVITY_DELEGATE_TOOL } from "./antigravity-subagent.ts";
 export {
 	GROK_IMAGINE_IMAGE_TOOL,
 	GROK_IMAGINE_VIDEO_STATUS_TOOL,
@@ -134,6 +149,7 @@ export interface CapabilityToolsOptions {
 	readonly auth: CodexAuthSession;
 	readonly attachments: CodexImageAttachmentStore;
 	readonly imagine: CapabilityImagineClient;
+	readonly antigravity?: AntigravitySubagentRunner;
 	readonly createCodexController?: CreateCodexImageController;
 	readonly resolveCodexImageRoute?: ResolveCodexImageRoute;
 }
@@ -673,7 +689,80 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 		},
 	});
 
-	return [generate, edit, imagineImage, imagineVideo, imagineVideoStatus];
+	const antigravityRunner = options.antigravity ?? createAntigravitySubagentRunner();
+	const antigravityDelegate = defineTool({
+		name: ANTIGRAVITY_DELEGATE_TOOL,
+		description:
+			"Delegate a task to the local unmodified Antigravity CLI (agy -p) using your Google AI / Antigravity subscription quota without extracting tokens or bypassing the official runtime.",
+		parameters: {
+			prompt: {
+				...promptParameter,
+				description: `Task prompt for Antigravity (1-${String(ANTIGRAVITY_PROMPT_MAX_LENGTH)} characters).`,
+			},
+			model: {
+				type: "string",
+				description: "Optional Antigravity model id (for example a Gemini or Claude model available in agy).",
+			},
+			mode: {
+				type: "string",
+				enum: [...ANTIGRAVITY_MODES],
+				description: "Optional Antigravity execution mode (plan, accept-edits, auto).",
+			},
+			effort: {
+				type: "string",
+				enum: [...ANTIGRAVITY_EFFORTS],
+				description: "Optional reasoning effort (low, medium, high, xhigh, max).",
+			},
+			conversationId: {
+				type: "string",
+				description: "Optional Antigravity conversation ID to resume.",
+			},
+			timeoutMs: {
+				type: "integer",
+				description: `Optional timeout in milliseconds (${String(ANTIGRAVITY_TIMEOUT_MS_MIN)}-${String(ANTIGRAVITY_TIMEOUT_MS_MAX)}).`,
+			},
+			sandbox: {
+				type: "boolean",
+				description: "Optional flag to run agy with --sandbox.",
+			},
+			cwd: {
+				type: "string",
+				description: "Optional working directory for the agy CLI process.",
+			},
+		},
+		output: {
+			schema: {
+				type: "object",
+				additionalProperties: false,
+				properties: {
+					text: { type: "string", required: true },
+					conversationId: { type: "string" },
+				},
+			},
+			render: (_args, value) => [{ type: "text", text: value.text }],
+		},
+		async execute(args, exec) {
+			const settings = options.current();
+			if (!settings.antigravitySubagent) disabled(ANTIGRAVITY_DELEGATE_TOOL);
+			const input: AntigravityDelegateInput = validateAntigravityInput({
+				prompt: args.prompt,
+				...(args.model === undefined ? {} : { model: args.model }),
+				...(args.mode === undefined ? {} : { mode: args.mode as AntigravityMode }),
+				...(args.effort === undefined ? {} : { effort: args.effort as AntigravityEffort }),
+				...(args.conversationId === undefined ? {} : { conversationId: args.conversationId }),
+				...(args.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs }),
+				...(args.sandbox === undefined ? {} : { sandbox: args.sandbox }),
+				...(args.cwd === undefined ? {} : { cwd: args.cwd }),
+			});
+			const result = await antigravityRunner.run(input, exec.signal);
+			return {
+				text: result.text,
+				...(result.conversationId === undefined ? {} : { conversationId: result.conversationId }),
+			};
+		},
+	});
+
+	return [generate, edit, imagineImage, imagineVideo, imagineVideoStatus, antigravityDelegate];
 }
 
 export const CAPABILITY_TOOL_NAMES = [
@@ -682,4 +771,5 @@ export const CAPABILITY_TOOL_NAMES = [
 	GROK_IMAGINE_IMAGE_TOOL,
 	GROK_IMAGINE_VIDEO_TOOL,
 	GROK_IMAGINE_VIDEO_STATUS_TOOL,
+	ANTIGRAVITY_DELEGATE_TOOL,
 ] as const;

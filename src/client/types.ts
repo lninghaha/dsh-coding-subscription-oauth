@@ -26,7 +26,8 @@ export type CapabilityFlagKey =
 	| "codexUsage"
 	| "codexFast"
 	| "grokImagineImage"
-	| "grokImagineVideo";
+	| "grokImagineVideo"
+	| "antigravitySubagent";
 export type CapabilityLimitKey = "searchResults" | "imageCount" | "videoArtifactTtlMs";
 export type CapabilitySettingKey = CapabilityFlagKey | CapabilityLimitKey;
 export type SettingsTabId = "accounts" | "capabilities" | "gateway" | "about";
@@ -149,6 +150,7 @@ export interface CapabilityFlags {
 	codexFast: boolean;
 	grokImagineImage: boolean;
 	grokImagineVideo: boolean;
+	antigravitySubagent: boolean;
 }
 
 export interface CapabilitySettingsView extends CapabilityFlags {

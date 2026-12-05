@@ -254,6 +254,10 @@ export const en = {
 	capGrokImagineImageHint: "Needs a separate Imagine credential (not Grok OAuth alone).",
 	capGrokImagineVideo: "Grok Imagine video",
 	capGrokImagineVideoHint: "Needs a separate Imagine credential (not Grok OAuth alone).",
+	antigravitySubagentSectionTitle: "Google Antigravity CLI delegation",
+	capAntigravitySubagent: "Antigravity subagent (agy -p)",
+	capAntigravitySubagentHint:
+		"Delegate tasks to the local unmodified agy CLI using your Google AI / Antigravity subscription without extracting tokens.",
 	usageTitle: "Codex quota",
 	usageLoading: "Loading Codex quota…",
 	usageUnavailable: "Codex quota is not available right now.",
@@ -636,6 +640,10 @@ export const zh: { [Key in GrokBuildSettingsKey]: string } = {
 	capGrokImagineImageHint: "需要单独的 Imagine 凭据，仅有 Grok OAuth 不够。",
 	capGrokImagineVideo: "Grok Imagine 出视频",
 	capGrokImagineVideoHint: "需要单独的 Imagine 凭据，仅有 Grok OAuth 不够。",
+	antigravitySubagentSectionTitle: "Google Antigravity CLI 委派",
+	capAntigravitySubagent: "Antigravity 子代理（agy -p）",
+	capAntigravitySubagentHint:
+		"通过本机未修改的 agy CLI 委派任务，使用你的 Google AI / Antigravity 订阅额度且不提取 OAuth 令牌。",
 	usageTitle: "Codex 额度",
 	usageLoading: "正在加载 Codex 额度…",
 	usageUnavailable: "当前无法读取 Codex 额度。",
