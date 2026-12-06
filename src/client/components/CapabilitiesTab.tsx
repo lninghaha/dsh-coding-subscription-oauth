@@ -27,7 +27,7 @@ import { Badge } from "./Badge.tsx";
 import { ToggleSwitch } from "./ToggleSwitch.tsx";
 
 export interface CapabilitiesTabProps {
-	scope?: "codex" | "grok" | undefined;
+	scope?: "codex" | "grok" | "antigravity" | undefined;
 	t: GrokBuildSettingsInjected["t"];
 	capabilities: CapabilitySnapshot | undefined;
 	capabilitiesError: string | undefined;
@@ -56,12 +56,18 @@ export function CapabilitiesTab({
 	onPatchCapability,
 }: CapabilitiesTabProps) {
 	const codexToggles = CAPABILITY_TOGGLES.filter(
-		(item) => scope !== "grok" && !item.key.startsWith("grokImagine") && !item.key.startsWith("antigravity"),
+		(item) =>
+			(scope === undefined || scope === "codex") &&
+			!item.key.startsWith("grokImagine") &&
+			!item.key.startsWith("antigravity"),
 	);
-	const imagineToggles = CAPABILITY_TOGGLES.filter((item) => scope !== "codex" && item.key.startsWith("grokImagine"));
+	const imagineToggles = CAPABILITY_TOGGLES.filter(
+		(item) => (scope === undefined || scope === "grok") && item.key.startsWith("grokImagine"),
+	);
 	const antigravityToggles = CAPABILITY_TOGGLES.filter(
-		(item) => scope === undefined && item.key.startsWith("antigravity"),
+		(item) => (scope === undefined || scope === "antigravity") && item.key.startsWith("antigravity"),
 	);
+	const showImagine = scope === undefined || scope === "grok";
 
 	return (
 		<section style={cardStyle} aria-labelledby={`coding-oauth-capabilities-title-${scope ?? "all"}`}>
@@ -71,7 +77,7 @@ export function CapabilitiesTab({
 				</h3>
 				<p style={{ ...bodyStyle, marginTop: 4 }}>{t("capabilitiesIntro")}</p>
 			</div>
-			{scope === "codex" || imagineError === undefined ? null : (
+			{!showImagine || imagineError === undefined ? null : (
 				<div style={nestedStyle} role="alert">
 					<p style={errorStyle}>{imagineError}</p>
 					<button type="button" style={buttonStyle} onClick={onRetry}>
@@ -79,7 +85,7 @@ export function CapabilitiesTab({
 					</button>
 				</div>
 			)}
-			{scope === "codex" ? null : imagine === undefined && imagineError === undefined ? (
+			{!showImagine ? null : imagine === undefined && imagineError === undefined ? (
 				<div style={skeletonStyle} role="status" aria-busy="true">
 					<div style={statusStyle}>
 						<span aria-hidden="true" style={dotStyle("loading")} />
@@ -116,97 +122,105 @@ export function CapabilitiesTab({
 						{t("capabilitiesTitle")}
 					</legend>
 					{capabilities.writable ? null : <p style={hintStyle}>{t("capabilitiesReadOnly")}</p>}
-					<ul style={listStyle}>
-						{codexToggles.map((item) => {
-							const checked = capabilities.value[item.key];
-							const imagesOff = item.requiresImages === true && !capabilities.value.codexImages;
-							const dependencyReason = !codexSignedIn
-								? t("requiresCodexSignIn")
-								: imagesOff
-									? t("requiresCodexImages")
-									: undefined;
-							const disabled = capabilitiesBusy || !capabilities.writable || dependencyReason !== undefined;
-							const switchId = `cap-switch-${item.key}`;
-							const repairAction = !codexSignedIn
-								? { label: t("openCodexAccount"), action: () => onOpenAccounts("codex") }
-								: imagesOff
-									? { label: t("focusCodexImages"), action: () => onFocusDependency("codexImages") }
-									: undefined;
-							return (
-								<li
-									key={item.key}
-									style={{
-										opacity: dependencyReason === undefined ? 1 : 0.65,
-										transition: "opacity 0.15s ease",
-									}}
-								>
-									<div style={{ ...rowStyle, alignItems: "flex-start" }}>
-										<label htmlFor={switchId} style={{ flex: "1 1 360px", cursor: disabled ? "default" : "pointer" }}>
-											<span style={{ display: "block", fontSize: 14, color: "var(--dsw-alias-label-primary)" }}>
-												{t(item.label)}
-											</span>
-											<span id={`cap-hint-${item.key}`} style={{ display: "block", ...hintStyle }}>
-												{dependencyReason ?? t(item.hint)}
-											</span>
-										</label>
-										{repairAction === undefined ? null : (
-											<button type="button" style={buttonStyle} onClick={repairAction.action}>
-												{repairAction.label}
-											</button>
-										)}
-										<ToggleSwitch
-											id={switchId}
-											checked={checked}
-											disabled={disabled}
-											ariaLabel={t(item.label)}
-											ariaDescribedBy={`cap-hint-${item.key}`}
-											onChange={(next) => {
-												void onPatchCapability(item.key, next);
-											}}
-										/>
-									</div>
-								</li>
-							);
-						})}
-					</ul>
-					{scope !== "codex" ? <h4 style={{ ...titleStyle, fontSize: 14 }}>{t("imagineTitle")}</h4> : null}
-					<ul style={listStyle}>
-						{imagineToggles.map((item) => {
-							const checked = capabilities.value[item.key];
-							const dependencyReason = imagine?.configured === true ? undefined : t("requiresImagineCredential");
-							const disabled = capabilitiesBusy || !capabilities.writable || dependencyReason !== undefined;
-							const switchId = `cap-switch-${item.key}`;
-							return (
-								<li key={item.key}>
-									<div style={{ ...rowStyle, alignItems: "flex-start" }}>
-										<label htmlFor={switchId} style={{ flex: "1 1 360px", cursor: disabled ? "default" : "pointer" }}>
-											<span style={{ display: "block", fontSize: 14, color: "var(--dsw-alias-label-primary)" }}>
-												{t(item.label)}
-											</span>
-											<span id={`cap-hint-${item.key}`} style={{ display: "block", ...hintStyle }}>
-												{dependencyReason ?? t(item.hint)}
-											</span>
-										</label>
-										{dependencyReason === undefined ? null : (
-											<button type="button" style={buttonStyle} onClick={() => onFocusDependency("imagineCredential")}>
-												{t("focusImagineCredential")}
-											</button>
-										)}
-										<ToggleSwitch
-											id={switchId}
-											checked={checked}
-											disabled={disabled}
-											ariaLabel={t(item.label)}
-											ariaDescribedBy={`cap-hint-${item.key}`}
-											onChange={(next) => {
-												void onPatchCapability(item.key, next);
-											}}
-										/>
-									</div>
-								</li>
-							);
-						})}
-					</ul>
+					{codexToggles.length === 0 ? null : (
+						<ul style={listStyle}>
+							{codexToggles.map((item) => {
+								const checked = capabilities.value[item.key];
+								const imagesOff = item.requiresImages === true && !capabilities.value.codexImages;
+								const dependencyReason = !codexSignedIn
+									? t("requiresCodexSignIn")
+									: imagesOff
+										? t("requiresCodexImages")
+										: undefined;
+								const disabled = capabilitiesBusy || !capabilities.writable || dependencyReason !== undefined;
+								const switchId = `cap-switch-${item.key}`;
+								const repairAction = !codexSignedIn
+									? { label: t("openCodexAccount"), action: () => onOpenAccounts("codex") }
+									: imagesOff
+										? { label: t("focusCodexImages"), action: () => onFocusDependency("codexImages") }
+										: undefined;
+								return (
+									<li
+										key={item.key}
+										style={{
+											opacity: dependencyReason === undefined ? 1 : 0.65,
+											transition: "opacity 0.15s ease",
+										}}
+									>
+										<div style={{ ...rowStyle, alignItems: "flex-start" }}>
+											<label htmlFor={switchId} style={{ flex: "1 1 360px", cursor: disabled ? "default" : "pointer" }}>
+												<span style={{ display: "block", fontSize: 14, color: "var(--dsw-alias-label-primary)" }}>
+													{t(item.label)}
+												</span>
+												<span id={`cap-hint-${item.key}`} style={{ display: "block", ...hintStyle }}>
+													{dependencyReason ?? t(item.hint)}
+												</span>
+											</label>
+											{repairAction === undefined ? null : (
+												<button type="button" style={buttonStyle} onClick={repairAction.action}>
+													{repairAction.label}
+												</button>
+											)}
+											<ToggleSwitch
+												id={switchId}
+												checked={checked}
+												disabled={disabled}
+												ariaLabel={t(item.label)}
+												ariaDescribedBy={`cap-hint-${item.key}`}
+												onChange={(next) => {
+													void onPatchCapability(item.key, next);
+												}}
+											/>
+										</div>
+									</li>
+								);
+							})}
+						</ul>
+					)}
+					{showImagine ? <h4 style={{ ...titleStyle, fontSize: 14 }}>{t("imagineTitle")}</h4> : null}
+					{imagineToggles.length === 0 ? null : (
+						<ul style={listStyle}>
+							{imagineToggles.map((item) => {
+								const checked = capabilities.value[item.key];
+								const dependencyReason = imagine?.configured === true ? undefined : t("requiresImagineCredential");
+								const disabled = capabilitiesBusy || !capabilities.writable || dependencyReason !== undefined;
+								const switchId = `cap-switch-${item.key}`;
+								return (
+									<li key={item.key}>
+										<div style={{ ...rowStyle, alignItems: "flex-start" }}>
+											<label htmlFor={switchId} style={{ flex: "1 1 360px", cursor: disabled ? "default" : "pointer" }}>
+												<span style={{ display: "block", fontSize: 14, color: "var(--dsw-alias-label-primary)" }}>
+													{t(item.label)}
+												</span>
+												<span id={`cap-hint-${item.key}`} style={{ display: "block", ...hintStyle }}>
+													{dependencyReason ?? t(item.hint)}
+												</span>
+											</label>
+											{dependencyReason === undefined ? null : (
+												<button
+													type="button"
+													style={buttonStyle}
+													onClick={() => onFocusDependency("imagineCredential")}
+												>
+													{t("focusImagineCredential")}
+												</button>
+											)}
+											<ToggleSwitch
+												id={switchId}
+												checked={checked}
+												disabled={disabled}
+												ariaLabel={t(item.label)}
+												ariaDescribedBy={`cap-hint-${item.key}`}
+												onChange={(next) => {
+													void onPatchCapability(item.key, next);
+												}}
+											/>
+										</div>
+									</li>
+								);
+							})}
+						</ul>
+					)}
 					{antigravityToggles.length === 0 ? null : (
 						<>
 							<h4 style={{ ...titleStyle, fontSize: 14 }}>{t("antigravitySubagentSectionTitle")}</h4>
@@ -256,68 +270,72 @@ export function CapabilitiesTab({
 							</ul>
 						</>
 					)}
-					<div style={nestedStyle}>
-						<h4 style={{ ...titleStyle, fontSize: 14 }}>{t("capabilityLimitsTitle")}</h4>
-						<p style={hintStyle}>{t("capabilityLimitsHint")}</p>
-						<ul style={listStyle}>
-							{CAPABILITY_LIMITS.filter(
-								(item) =>
-									scope === undefined ||
-									(scope === "grok" ? item.key === "videoArtifactTtlMs" : item.key !== "videoArtifactTtlMs"),
-							).map((item) => {
-								const displayValue = capabilities.value[item.key] / item.scale;
-								const inputId = `cap-limit-${item.key}`;
-								return (
-									<li key={item.key} style={rowStyle}>
-										<label htmlFor={inputId} style={{ ...bodyStyle, flex: "1 1 360px" }}>
-											<span style={{ display: "block", color: "var(--dsw-alias-label-primary)" }}>{t(item.label)}</span>
-											<span id={`${inputId}-hint`} style={{ display: "block", ...hintStyle }}>
-												{t(item.hint)}
-											</span>
-										</label>
-										<input
-											key={`${item.key}-${String(capabilities.revision)}-${String(displayValue)}`}
-											id={inputId}
-											type="number"
-											inputMode="numeric"
-											min={item.min}
-											max={item.max}
-											step={1}
-											defaultValue={displayValue}
-											disabled={capabilitiesBusy || !capabilities.writable}
-											aria-describedby={`${inputId}-hint`}
-											style={{ ...inputStyle, width: 112, flex: "0 0 112px" }}
-											onInput={(event) => {
-												event.currentTarget.setCustomValidity("");
-											}}
-											onKeyDown={(event) => {
-												if (event.key === "Enter") event.currentTarget.blur();
-												if (event.key === "Escape") {
-													event.currentTarget.value = String(displayValue);
+					{scope === "antigravity" ? null : (
+						<div style={nestedStyle}>
+							<h4 style={{ ...titleStyle, fontSize: 14 }}>{t("capabilityLimitsTitle")}</h4>
+							<p style={hintStyle}>{t("capabilityLimitsHint")}</p>
+							<ul style={listStyle}>
+								{CAPABILITY_LIMITS.filter(
+									(item) =>
+										scope === undefined ||
+										(scope === "grok" ? item.key === "videoArtifactTtlMs" : item.key !== "videoArtifactTtlMs"),
+								).map((item) => {
+									const displayValue = capabilities.value[item.key] / item.scale;
+									const inputId = `cap-limit-${item.key}`;
+									return (
+										<li key={item.key} style={rowStyle}>
+											<label htmlFor={inputId} style={{ ...bodyStyle, flex: "1 1 360px" }}>
+												<span style={{ display: "block", color: "var(--dsw-alias-label-primary)" }}>
+													{t(item.label)}
+												</span>
+												<span id={`${inputId}-hint`} style={{ display: "block", ...hintStyle }}>
+													{t(item.hint)}
+												</span>
+											</label>
+											<input
+												key={`${item.key}-${String(capabilities.revision)}-${String(displayValue)}`}
+												id={inputId}
+												type="number"
+												inputMode="numeric"
+												min={item.min}
+												max={item.max}
+												step={1}
+												defaultValue={displayValue}
+												disabled={capabilitiesBusy || !capabilities.writable}
+												aria-describedby={`${inputId}-hint`}
+												style={{ ...inputStyle, width: 112, flex: "0 0 112px" }}
+												onInput={(event) => {
 													event.currentTarget.setCustomValidity("");
-												}
-											}}
-											onBlur={(event) => {
-												const target = event.currentTarget;
-												const next = Number(target.value);
-												if (!Number.isInteger(next) || next < item.min || next > item.max) {
-													target.setCustomValidity(t("capabilityLimitInvalid", { min: item.min, max: item.max }));
-													target.reportValidity();
-													return;
-												}
-												target.setCustomValidity("");
-												const apiValue = next * item.scale;
-												if (apiValue === capabilities.value[item.key]) return;
-												void Promise.resolve(onPatchCapability(item.key, apiValue)).then((saved) => {
-													if (saved === false && target.isConnected) target.value = String(displayValue);
-												});
-											}}
-										/>
-									</li>
-								);
-							})}
-						</ul>
-					</div>
+												}}
+												onKeyDown={(event) => {
+													if (event.key === "Enter") event.currentTarget.blur();
+													if (event.key === "Escape") {
+														event.currentTarget.value = String(displayValue);
+														event.currentTarget.setCustomValidity("");
+													}
+												}}
+												onBlur={(event) => {
+													const target = event.currentTarget;
+													const next = Number(target.value);
+													if (!Number.isInteger(next) || next < item.min || next > item.max) {
+														target.setCustomValidity(t("capabilityLimitInvalid", { min: item.min, max: item.max }));
+														target.reportValidity();
+														return;
+													}
+													target.setCustomValidity("");
+													const apiValue = next * item.scale;
+													if (apiValue === capabilities.value[item.key]) return;
+													void Promise.resolve(onPatchCapability(item.key, apiValue)).then((saved) => {
+														if (saved === false && target.isConnected) target.value = String(displayValue);
+													});
+												}}
+											/>
+										</li>
+									);
+								})}
+							</ul>
+						</div>
+					)}
 				</fieldset>
 			)}
 		</section>

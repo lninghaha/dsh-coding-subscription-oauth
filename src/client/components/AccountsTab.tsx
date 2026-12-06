@@ -1,6 +1,6 @@
 /** Accounts tab: provider cards, CLI tips, and pull preview. */
 
-import { Fragment, type ReactNode, useEffect, useRef } from "react";
+import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { PROVIDERS } from "../constants.ts";
 import { allOfficialCliMissing, anyOfficialCliAvailable } from "../display.ts";
 import {
@@ -31,7 +31,7 @@ import { OpenCodeGoCard } from "./OpenCodeGoCard.tsx";
 import { ProviderCard } from "./ProviderCard.tsx";
 
 export interface AccountsTabProps {
-	renderCapabilities?: ((scope: "codex" | "grok") => ReactNode) | undefined;
+	renderCapabilities?: ((scope: "codex" | "grok" | "antigravity") => ReactNode) | undefined;
 	onLoadCapabilities?: (() => void) | undefined;
 	onStartConversation?: (() => void) | undefined;
 	t: GrokBuildSettingsInjected["t"];
@@ -121,6 +121,7 @@ export function AccountsTab({
 	onRefreshSources,
 	onDismissSourcesNotice,
 }: AccountsTabProps) {
+	const [antigravityCapabilitiesOpen, setAntigravityCapabilitiesOpen] = useState(false);
 	const previousPreviewKind = useRef<ProviderSlug | undefined>(undefined);
 	useEffect(() => {
 		if (preview !== undefined) {
@@ -268,6 +269,17 @@ export function AccountsTab({
 					</div>
 					<p style={bodyStyle}>{t("antigravityCliHint")}</p>
 					<code style={{ ...monoStyle, fontSize: 12, overflowWrap: "anywhere" }}>{t("antigravityCliCommand")}</code>
+					{renderCapabilities === undefined ? null : (
+						<details
+							onToggle={(event) => {
+								setAntigravityCapabilitiesOpen(event.currentTarget.open);
+								if (event.currentTarget.open) onLoadCapabilities?.();
+							}}
+						>
+							<summary>{t("capabilitiesTitle")}</summary>
+							{antigravityCapabilitiesOpen ? renderCapabilities("antigravity") : null}
+						</details>
+					)}
 				</div>
 			</div>
 		</>

@@ -681,7 +681,7 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		document.getElementById(id)?.focus();
 	};
 
-	const renderCapabilities = (scope?: "codex" | "grok") => (
+	const renderCapabilities = (scope?: "codex" | "grok" | "antigravity") => (
 		<CapabilitiesTab
 			scope={scope}
 			t={t}
