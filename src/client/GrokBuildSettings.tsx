@@ -488,10 +488,13 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		if (capabilities === undefined || !capabilities.writable) return false;
 		if (key === "codexImageEdits" && value === true && !capabilities.value.codexImages) return false;
 		if (key === "codexImagesAnyModel" && value === true && !capabilities.value.codexImages) return false;
+		if (key === "antigravityAllowEdits" && value === true && !capabilities.value.antigravitySubagent) return false;
 		const patch: Partial<CapabilitySettingsView> =
 			key === "codexImages" && value === false
 				? { codexImages: false, codexImageEdits: false, codexImagesAnyModel: false }
-				: ({ [key]: value } as Partial<CapabilitySettingsView>);
+				: key === "antigravitySubagent" && value === false
+					? { antigravitySubagent: false, antigravityAllowEdits: false }
+					: ({ [key]: value } as Partial<CapabilitySettingsView>);
 		setCapabilitiesBusy(true);
 		try {
 			const updated = parseCapabilities(
@@ -678,7 +681,7 @@ export function GrokBuildSettings({ t, close, initialTab }: GrokBuildSettingsPro
 		document.getElementById(id)?.focus();
 	};
 
-	const renderCapabilities = (scope?: "codex" | "grok") => (
+	const renderCapabilities = (scope?: "codex" | "grok" | "antigravity") => (
 		<CapabilitiesTab
 			scope={scope}
 			t={t}

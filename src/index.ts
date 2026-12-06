@@ -12,10 +12,12 @@ import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { CredentialInfo, CredentialProvider, CredentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-host-webserver";
 import { assertUsableApiKey, type RetryPolicyConfig, RetryPolicySchema } from "@deepseek-ai/dsh-llm";
+import type { ToolRunContext } from "@deepseek-ai/dsh-tools";
 import z from "@deepseek-ai/schemastery";
 import type { Credential, OAuthCredential } from "@earendil-works/pi-ai";
 import { acquireCodingOAuthRuntime, CODING_OAUTH_CORE_ABI, type CodingOAuthRuntime } from "dsh-coding-oauth-core";
 import { createCodingOAuthAdapter } from "./adapter.ts";
+import { ANTIGRAVITY_DELEGATE_TOOL, createAntigravitySubagentRunner } from "./antigravity-subagent.ts";
 import { registerCodingOAuthRoutes } from "./auth-routes.ts";
 import { registerCapabilityRoutes } from "./capability-routes.ts";
 import {
@@ -41,6 +43,7 @@ import {
 	resolveCodexImageRouteFromLlm,
 } from "./capability-tools.ts";
 import { codexAuthFromSession } from "./codex-http.ts";
+import type { CodexImageAttachmentStore } from "./codex-images.ts";
 import { createCodexModelCapabilities } from "./codex-model-capabilities.ts";
 import { createCodexSearchProvider } from "./codex-search.ts";
 import { createCodexUsageReader } from "./codex-usage.ts";
@@ -99,6 +102,30 @@ export {
 export { createCodingOAuthAdapter, createGrokBuildAdapter, preferredGrokBuildModel } from "./adapter.ts";
 export type { AliasLlmRoutePolicy } from "./alias-adapter.ts";
 export { AliasLlmAdapter } from "./alias-adapter.ts";
+export {
+	ANTIGRAVITY_DEFAULT_MODE,
+	ANTIGRAVITY_DEFAULT_SANDBOX,
+	ANTIGRAVITY_DELEGATE_TOOL,
+	ANTIGRAVITY_EFFORTS,
+	ANTIGRAVITY_MAX_RESULT_CHARS,
+	ANTIGRAVITY_MODES,
+	ANTIGRAVITY_OUTER_TIMEOUT_GRACE_MS,
+	ANTIGRAVITY_PROMPT_MAX_LENGTH,
+	ANTIGRAVITY_TIMEOUT_MS_DEFAULT,
+	ANTIGRAVITY_TIMEOUT_MS_MAX,
+	ANTIGRAVITY_TIMEOUT_MS_MIN,
+	type AntigravityDelegateInput,
+	type AntigravityDelegateResult,
+	type AntigravityEffort,
+	type AntigravityMode,
+	type AntigravitySubagentRunner,
+	buildAntigravityArgs,
+	buildAntigravityEnv,
+	createAntigravitySubagentRunner,
+	extractAntigravityError,
+	parseAntigravityOutput,
+	resolveAntigravityCwd,
+} from "./antigravity-subagent.ts";
 export type { GrokBuildAuthStatus } from "./auth.ts";
 export {
 	grokBuildAuthStatus,
@@ -315,6 +342,7 @@ const IMAGINE_TOOL_NAMES = new Set<string>([
 	GROK_IMAGINE_VIDEO_TOOL,
 	GROK_IMAGINE_VIDEO_STATUS_TOOL,
 ]);
+const ANTIGRAVITY_TOOL_NAMES = new Set<string>([ANTIGRAVITY_DELEGATE_TOOL]);
 
 function requireSubscription(
 	subscriptions: readonly OAuthProviderSession[],
@@ -391,6 +419,23 @@ async function resolveImagineApiKey(credentials: CredentialProvider, operation: 
 		);
 	}
 	return assertUsableApiKey(resolved.value, "dsh-coding-subscription-oauth", XAI_API_KEY_CREDENTIAL);
+}
+
+function unavailableAttachmentStore(): CodexImageAttachmentStore {
+	const unavailable = async (): Promise<never> => {
+		throw new Error("Attachment services are not composed");
+	};
+	return {
+		imageLimits: {
+			maxImageBytes: 0,
+			maxImagesPerMessage: 0,
+			maxMessageImageBytes: 0,
+			mediaTypes: [],
+		},
+		validateImage: unavailable,
+		saveImage: unavailable,
+		readImage: unavailable,
+	};
 }
 
 function unavailableImagineClient(): {
@@ -726,6 +771,51 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 				}
 			},
 			"dsh-coding-subscription-oauth: Imagine client and media lifetime",
+		);
+	});
+
+	ctx.inject(["tools"], async (toolCtx) => {
+		const tools = toolCtx.get("tools") as CapabilityToolRegistry;
+		const antigravity = createAntigravitySubagentRunner();
+		const resolveAntigravityWorkspace = (exec: ToolRunContext): string | undefined => {
+			const wd = toolCtx.get("workingDirectory" as never) as { get?(session: unknown): unknown } | undefined;
+			const session = exec.agent?.session;
+			const dir = session !== undefined && typeof wd?.get === "function" ? wd.get(session) : undefined;
+			return typeof dir === "string" && dir.trim().length > 0 ? dir : undefined;
+		};
+		const definitions = (
+			await createCapabilityTools({
+				current: () => runtime.current(),
+				auth: codexAuth,
+				attachments: unavailableAttachmentStore(),
+				imagine: unavailableImagineClient(),
+				antigravity,
+				resolveAntigravityWorkspace,
+			})
+		).filter((definition) => ANTIGRAVITY_TOOL_NAMES.has(definition.name));
+		let previousAntigravity = runtime.current().antigravitySubagent;
+		let previousAntigravityAllowEdits = runtime.current().antigravityAllowEdits;
+		const releaseAntigravityWatcher = runtime.subscribe((settings) => {
+			const wasEnabled = previousAntigravity;
+			const wereEditsAllowed = previousAntigravityAllowEdits;
+			previousAntigravity = settings.antigravitySubagent;
+			previousAntigravityAllowEdits = settings.antigravityAllowEdits;
+			if (wasEnabled && !settings.antigravitySubagent) {
+				antigravity.abortActive();
+			} else if (wereEditsAllowed && !settings.antigravityAllowEdits) {
+				antigravity.abortActiveEdits();
+			}
+		});
+		toolCtx.effect(
+			() => bindCapabilityTools(runtime, tools, definitions),
+			"dsh-coding-subscription-oauth: Antigravity subagent tool",
+		);
+		toolCtx.effect(
+			() => () => {
+				releaseAntigravityWatcher();
+				antigravity.dispose();
+			},
+			"dsh-coding-subscription-oauth: Antigravity subagent lifetime",
 		);
 	});
 

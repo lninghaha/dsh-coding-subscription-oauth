@@ -230,6 +230,8 @@ describe("GET /plugins/dsh-grok-build/capabilities", () => {
 		expect(snapshot.value.codexFast).toBe(false);
 		expect(snapshot.value.grokImagineImage).toBe(false);
 		expect(snapshot.value.grokImagineVideo).toBe(false);
+		expect(snapshot.value.antigravitySubagent).toBe(false);
+		expect(snapshot.value.antigravityAllowEdits).toBe(false);
 		expect(snapshot.secrets).toEqual([]);
 		expect(response.body).not.toHaveProperty("apiKey");
 		expect(JSON.stringify(snapshot.value)).not.toMatch(/apiKey|access_token|password/iu);

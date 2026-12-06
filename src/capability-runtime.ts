@@ -8,6 +8,7 @@
 
 import { LlmError } from "@deepseek-ai/dsh-llm";
 import type { ToolDefinition } from "@deepseek-ai/dsh-tools";
+import { ANTIGRAVITY_DELEGATE_TOOL } from "./antigravity-subagent.ts";
 import {
 	type CapabilitySettings,
 	DEFAULT_CAPABILITY_SETTINGS,
@@ -147,6 +148,8 @@ export function capabilityToolEnabled(name: string, settings: CapabilitySettings
 		case GROK_IMAGINE_VIDEO_TOOL:
 		case GROK_IMAGINE_VIDEO_STATUS_TOOL:
 			return settings.grokImagineVideo;
+		case ANTIGRAVITY_DELEGATE_TOOL:
+			return settings.antigravitySubagent;
 		default:
 			return false;
 	}
@@ -307,6 +310,8 @@ function sameSettings(left: CapabilitySettings, right: CapabilitySettings): bool
 		left.codexFast === right.codexFast &&
 		left.grokImagineImage === right.grokImagineImage &&
 		left.grokImagineVideo === right.grokImagineVideo &&
+		left.antigravitySubagent === right.antigravitySubagent &&
+		left.antigravityAllowEdits === right.antigravityAllowEdits &&
 		left.searchResults === right.searchResults &&
 		left.imageCount === right.imageCount &&
 		left.videoArtifactTtlMs === right.videoArtifactTtlMs
