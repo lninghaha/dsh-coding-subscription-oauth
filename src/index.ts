@@ -12,6 +12,7 @@ import type { AttachmentStore } from "@deepseek-ai/dsh-attachment";
 import type { CredentialInfo, CredentialProvider, CredentialRef } from "@deepseek-ai/dsh-credentials";
 import type {} from "@deepseek-ai/dsh-host-webserver";
 import { assertUsableApiKey, type RetryPolicyConfig, RetryPolicySchema } from "@deepseek-ai/dsh-llm";
+import type { ToolRunContext } from "@deepseek-ai/dsh-tools";
 import z from "@deepseek-ai/schemastery";
 import type { Credential, OAuthCredential } from "@earendil-works/pi-ai";
 import { acquireCodingOAuthRuntime, CODING_OAUTH_CORE_ABI, type CodingOAuthRuntime } from "dsh-coding-oauth-core";
@@ -102,9 +103,13 @@ export { createCodingOAuthAdapter, createGrokBuildAdapter, preferredGrokBuildMod
 export type { AliasLlmRoutePolicy } from "./alias-adapter.ts";
 export { AliasLlmAdapter } from "./alias-adapter.ts";
 export {
+	ANTIGRAVITY_DEFAULT_MODE,
+	ANTIGRAVITY_DEFAULT_SANDBOX,
 	ANTIGRAVITY_DELEGATE_TOOL,
 	ANTIGRAVITY_EFFORTS,
+	ANTIGRAVITY_MAX_RESULT_CHARS,
 	ANTIGRAVITY_MODES,
+	ANTIGRAVITY_OUTER_TIMEOUT_GRACE_MS,
 	ANTIGRAVITY_PROMPT_MAX_LENGTH,
 	ANTIGRAVITY_TIMEOUT_MS_DEFAULT,
 	ANTIGRAVITY_TIMEOUT_MS_MAX,
@@ -115,8 +120,11 @@ export {
 	type AntigravityMode,
 	type AntigravitySubagentRunner,
 	buildAntigravityArgs,
+	buildAntigravityEnv,
 	createAntigravitySubagentRunner,
+	extractAntigravityError,
 	parseAntigravityOutput,
+	resolveAntigravityCwd,
 } from "./antigravity-subagent.ts";
 export type { GrokBuildAuthStatus } from "./auth.ts";
 export {
@@ -769,6 +777,12 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 	ctx.inject(["tools"], async (toolCtx) => {
 		const tools = toolCtx.get("tools") as CapabilityToolRegistry;
 		const antigravity = createAntigravitySubagentRunner();
+		const resolveAntigravityWorkspace = (exec: ToolRunContext): string | undefined => {
+			const wd = toolCtx.get("workingDirectory" as never) as { get?(session: unknown): unknown } | undefined;
+			const session = exec.agent?.session;
+			const dir = session !== undefined && typeof wd?.get === "function" ? wd.get(session) : undefined;
+			return typeof dir === "string" && dir.trim().length > 0 ? dir : undefined;
+		};
 		const definitions = (
 			await createCapabilityTools({
 				current: () => runtime.current(),
@@ -776,11 +790,27 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 				attachments: unavailableAttachmentStore(),
 				imagine: unavailableImagineClient(),
 				antigravity,
+				resolveAntigravityWorkspace,
 			})
 		).filter((definition) => ANTIGRAVITY_TOOL_NAMES.has(definition.name));
+		let previousAntigravity = runtime.current().antigravitySubagent;
+		const releaseAntigravityWatcher = runtime.subscribe((settings) => {
+			const wasEnabled = previousAntigravity;
+			previousAntigravity = settings.antigravitySubagent;
+			if (wasEnabled && !settings.antigravitySubagent) {
+				antigravity.abortActive();
+			}
+		});
 		toolCtx.effect(
 			() => bindCapabilityTools(runtime, tools, definitions),
 			"dsh-coding-subscription-oauth: Antigravity subagent tool",
+		);
+		toolCtx.effect(
+			() => () => {
+				releaseAntigravityWatcher();
+				antigravity.dispose();
+			},
+			"dsh-coding-subscription-oauth: Antigravity subagent lifetime",
 		);
 	});
 

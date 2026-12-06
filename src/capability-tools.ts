@@ -150,6 +150,7 @@ export interface CapabilityToolsOptions {
 	readonly attachments: CodexImageAttachmentStore;
 	readonly imagine: CapabilityImagineClient;
 	readonly antigravity?: AntigravitySubagentRunner;
+	readonly resolveAntigravityWorkspace?: (exec: ToolRunContext) => string | undefined;
 	readonly createCodexController?: CreateCodexImageController;
 	readonly resolveCodexImageRoute?: ResolveCodexImageRoute;
 }
@@ -693,7 +694,7 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 	const antigravityDelegate = defineTool({
 		name: ANTIGRAVITY_DELEGATE_TOOL,
 		description:
-			"Delegate a task to the local unmodified Antigravity CLI (agy -p) using your Google AI / Antigravity subscription quota without extracting tokens or bypassing the official runtime.",
+			"Delegate a task to the local unmodified Antigravity CLI (agy -p) using your Google AI / Antigravity subscription quota without extracting tokens or bypassing the official runtime. Defaults to read-only plan mode with sandbox enabled inside the current session workspace.",
 		parameters: {
 			prompt: {
 				...promptParameter,
@@ -706,7 +707,7 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 			mode: {
 				type: "string",
 				enum: [...ANTIGRAVITY_MODES],
-				description: "Optional Antigravity execution mode (plan, accept-edits, auto).",
+				description: "Optional Antigravity execution mode (plan, accept-edits, auto). Defaults to plan.",
 			},
 			effort: {
 				type: "string",
@@ -723,11 +724,12 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 			},
 			sandbox: {
 				type: "boolean",
-				description: "Optional flag to run agy with --sandbox.",
+				description: "Optional flag to run agy with --sandbox (defaults to true; required for non-plan modes).",
 			},
 			cwd: {
 				type: "string",
-				description: "Optional working directory for the agy CLI process.",
+				description:
+					"Optional working directory for the agy CLI process (must stay inside the current session workspace).",
 			},
 		},
 		output: {
@@ -744,6 +746,10 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 		async execute(args, exec) {
 			const settings = options.current();
 			if (!settings.antigravitySubagent) disabled(ANTIGRAVITY_DELEGATE_TOOL);
+			const workspace = options.resolveAntigravityWorkspace?.(exec);
+			if (options.resolveAntigravityWorkspace !== undefined && workspace === undefined) {
+				throw new LlmError("antigravity_delegate requires an active session working directory", "INVALID_ARGS");
+			}
 			const input: AntigravityDelegateInput = validateAntigravityInput({
 				prompt: args.prompt,
 				...(args.model === undefined ? {} : { model: args.model }),
@@ -753,6 +759,7 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 				...(args.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs }),
 				...(args.sandbox === undefined ? {} : { sandbox: args.sandbox }),
 				...(args.cwd === undefined ? {} : { cwd: args.cwd }),
+				...(workspace === undefined ? {} : { allowedRoot: workspace }),
 			});
 			const result = await antigravityRunner.run(input, exec.signal);
 			return {

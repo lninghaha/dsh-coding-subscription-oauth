@@ -45,6 +45,7 @@ export interface CapabilityToolsOptions {
     readonly attachments: CodexImageAttachmentStore;
     readonly imagine: CapabilityImagineClient;
     readonly antigravity?: AntigravitySubagentRunner;
+    readonly resolveAntigravityWorkspace?: (exec: ToolRunContext) => string | undefined;
     readonly createCodexController?: CreateCodexImageController;
     readonly resolveCodexImageRoute?: ResolveCodexImageRoute;
 }
