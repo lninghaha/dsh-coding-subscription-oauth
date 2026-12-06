@@ -78,6 +78,7 @@ export interface AntigravityDelegateResult {
 export interface AntigravitySubagentRunner {
 	run(input: AntigravityDelegateInput, signal?: AbortSignal): Promise<AntigravityDelegateResult>;
 	abortActive(): void;
+	abortActiveEdits(): void;
 	dispose(): void;
 }
 
@@ -386,16 +387,24 @@ export function createAntigravitySubagentRunner(
 	const killProcessGroup = options.killProcessGroup ?? defaultKillProcessGroup;
 
 	let lifecycleController = new AbortController();
+	let editLifecycleController = new AbortController();
 	let disposed = false;
 
 	return {
 		abortActive(): void {
 			lifecycleController.abort();
 			lifecycleController = new AbortController();
+			editLifecycleController.abort();
+			editLifecycleController = new AbortController();
+		},
+		abortActiveEdits(): void {
+			editLifecycleController.abort();
+			editLifecycleController = new AbortController();
 		},
 		dispose(): void {
 			disposed = true;
 			lifecycleController.abort();
+			editLifecycleController.abort();
 		},
 		async run(input: AntigravityDelegateInput, signal?: AbortSignal): Promise<AntigravityDelegateResult> {
 			if (disposed) {
@@ -403,12 +412,13 @@ export function createAntigravitySubagentRunner(
 			}
 			const validated = validateAntigravityInput(input);
 			const activeLifecycle = lifecycleController.signal;
-			if (signal?.aborted || activeLifecycle.aborted) {
+			const activeEditLifecycle = validated.mode !== "plan" ? editLifecycleController.signal : undefined;
+			if (signal?.aborted || activeLifecycle.aborted || activeEditLifecycle?.aborted) {
 				throw new LlmError("Antigravity CLI invocation was aborted", "ABORTED");
 			}
 
 			const resolvedCwd = await resolveAntigravityCwd(validated.cwd, validated.allowedRoot);
-			if (disposed || signal?.aborted || activeLifecycle.aborted) {
+			if (disposed || signal?.aborted || activeLifecycle.aborted || activeEditLifecycle?.aborted) {
 				throw new LlmError("Antigravity CLI invocation was aborted", "ABORTED");
 			}
 
@@ -500,6 +510,7 @@ export function createAntigravitySubagentRunner(
 					}
 					signal?.removeEventListener("abort", onAbort);
 					activeLifecycle.removeEventListener("abort", onAbort);
+					activeEditLifecycle?.removeEventListener("abort", onAbort);
 				};
 
 				const onAbort = (): void => {
@@ -508,6 +519,7 @@ export function createAntigravitySubagentRunner(
 
 				signal?.addEventListener("abort", onAbort, { once: true });
 				activeLifecycle.addEventListener("abort", onAbort, { once: true });
+				activeEditLifecycle?.addEventListener("abort", onAbort, { once: true });
 
 				timeoutHandle = setTimeout(() => {
 					beginTermination(new LlmError(`Antigravity CLI timed out after ${String(outerTimeoutMs)}ms`, "TIMEOUT"));
@@ -550,6 +562,8 @@ export function createAntigravitySubagentRunner(
 				child.once("close", (code, closeSignal) => {
 					if (settled) return;
 					settled = true;
+					// Note: there is a tiny OS-level PID-reuse window if the pgid was already recycled between child exit and close;
+					// signalling synchronously here keeps that window minimal, and ESRCH is ignored when the group is already gone.
 					if (terminating) {
 						signalProcessGroupBestEffort("SIGKILL");
 					} else {

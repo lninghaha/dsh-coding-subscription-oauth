@@ -38,6 +38,7 @@ export interface AntigravityDelegateResult {
 export interface AntigravitySubagentRunner {
     run(input: AntigravityDelegateInput, signal?: AbortSignal): Promise<AntigravityDelegateResult>;
     abortActive(): void;
+    abortActiveEdits(): void;
     dispose(): void;
 }
 export type AntigravitySpawnFn = (command: string, args: readonly string[], options: {

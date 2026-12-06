@@ -289,6 +289,7 @@ export function resolveCapabilitySettings(
 export function normalizeCapabilitySettings(input?: unknown): CapabilitySettings {
 	const patch = normalizeCapabilitySettingsPatch(input);
 	const codexImages = patch.codexImages ?? DEFAULT_CAPABILITY_SETTINGS.codexImages;
+	const antigravitySubagent = patch.antigravitySubagent ?? DEFAULT_CAPABILITY_SETTINGS.antigravitySubagent;
 	return Object.freeze({
 		codexSearch: patch.codexSearch ?? DEFAULT_CAPABILITY_SETTINGS.codexSearch,
 		codexImages,
@@ -301,8 +302,11 @@ export function normalizeCapabilitySettings(input?: unknown): CapabilitySettings
 		codexFast: patch.codexFast ?? DEFAULT_CAPABILITY_SETTINGS.codexFast,
 		grokImagineImage: patch.grokImagineImage ?? DEFAULT_CAPABILITY_SETTINGS.grokImagineImage,
 		grokImagineVideo: patch.grokImagineVideo ?? DEFAULT_CAPABILITY_SETTINGS.grokImagineVideo,
-		antigravitySubagent: patch.antigravitySubagent ?? DEFAULT_CAPABILITY_SETTINGS.antigravitySubagent,
-		antigravityAllowEdits: patch.antigravityAllowEdits ?? DEFAULT_CAPABILITY_SETTINGS.antigravityAllowEdits,
+		antigravitySubagent,
+		// Edit modes are meaningless without the subagent; clear at admit so turning the subagent off cannot leave edits on.
+		antigravityAllowEdits: antigravitySubagent
+			? (patch.antigravityAllowEdits ?? DEFAULT_CAPABILITY_SETTINGS.antigravityAllowEdits)
+			: false,
 		searchResults: patch.searchResults ?? DEFAULT_CAPABILITY_SETTINGS.searchResults,
 		imageCount: patch.imageCount ?? DEFAULT_CAPABILITY_SETTINGS.imageCount,
 		videoArtifactTtlMs: patch.videoArtifactTtlMs ?? DEFAULT_CAPABILITY_SETTINGS.videoArtifactTtlMs,
@@ -525,18 +529,20 @@ export class CapabilitySettingsController {
 		}
 		const normalized = normalizeCapabilitySettingsPatch(input);
 		if (mode === "update" && !hasOwnKeys(normalized)) return current;
+		const effectivePatch: CapabilitySettingsPatch =
+			normalized.antigravitySubagent === false ? { ...normalized, antigravityAllowEdits: false } : normalized;
 		const settings = this.settings!;
 		try {
 			if (mode === "update") {
 				if (typeof settings.update === "function") {
-					await settings.update(CAPABILITY_SETTINGS_NAMESPACE, { ...normalized }, expectedRevision);
+					await settings.update(CAPABILITY_SETTINGS_NAMESPACE, { ...effectivePatch }, expectedRevision);
 				} else {
-					await this.scope!.update({ ...normalized });
+					await this.scope!.update({ ...effectivePatch });
 				}
 			} else if (typeof settings.replace === "function") {
-				await settings.replace(CAPABILITY_SETTINGS_NAMESPACE, { ...normalized }, expectedRevision);
+				await settings.replace(CAPABILITY_SETTINGS_NAMESPACE, { ...effectivePatch }, expectedRevision);
 			} else {
-				await this.scope!.replace({ ...normalized });
+				await this.scope!.replace({ ...effectivePatch });
 			}
 		} catch (error) {
 			throw toConflictError(error) ?? error;

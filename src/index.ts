@@ -800,8 +800,10 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 			const wereEditsAllowed = previousAntigravityAllowEdits;
 			previousAntigravity = settings.antigravitySubagent;
 			previousAntigravityAllowEdits = settings.antigravityAllowEdits;
-			if ((wasEnabled && !settings.antigravitySubagent) || (wereEditsAllowed && !settings.antigravityAllowEdits)) {
+			if (wasEnabled && !settings.antigravitySubagent) {
 				antigravity.abortActive();
+			} else if (wereEditsAllowed && !settings.antigravityAllowEdits) {
+				antigravity.abortActiveEdits();
 			}
 		});
 		toolCtx.effect(

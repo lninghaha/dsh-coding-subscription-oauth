@@ -237,6 +237,24 @@ describe("capability settings schema", () => {
 			codexImagesAnyModel: true,
 		});
 	});
+
+	it("clears antigravityAllowEdits whenever resolved antigravitySubagent is false", () => {
+		expect(normalizeCapabilitySettings({ antigravityAllowEdits: true })).toEqual({
+			...DEFAULT_CAPABILITY_SETTINGS,
+			antigravitySubagent: false,
+			antigravityAllowEdits: false,
+		});
+		expect(normalizeCapabilitySettings({ antigravitySubagent: false, antigravityAllowEdits: true })).toEqual({
+			...DEFAULT_CAPABILITY_SETTINGS,
+			antigravitySubagent: false,
+			antigravityAllowEdits: false,
+		});
+		expect(normalizeCapabilitySettings({ antigravitySubagent: true, antigravityAllowEdits: true })).toEqual({
+			...DEFAULT_CAPABILITY_SETTINGS,
+			antigravitySubagent: true,
+			antigravityAllowEdits: true,
+		});
+	});
 });
 
 describe("CapabilitySettingsController without a provider", () => {
@@ -308,6 +326,22 @@ describe("CapabilitySettingsController with a fake provider", () => {
 		expect(next.value.codexImages).toBe(true);
 		expect(next.value.searchResults).toBe(20);
 		expect(next.value.codexSearch).toBe(true);
+
+		const withSubagent = await controller.patch(
+			{ antigravitySubagent: true, antigravityAllowEdits: true },
+			next.revision,
+		);
+		expect(withSubagent.value.antigravitySubagent).toBe(true);
+		expect(withSubagent.value.antigravityAllowEdits).toBe(true);
+
+		const disabledSubagent = await controller.patch({ antigravitySubagent: false }, withSubagent.revision);
+		expect(disabledSubagent.value.antigravitySubagent).toBe(false);
+		expect(disabledSubagent.value.antigravityAllowEdits).toBe(false);
+		expect(disabledSubagent.user?.antigravityAllowEdits).toBe(false);
+
+		const reEnabledSubagent = await controller.patch({ antigravitySubagent: true }, disabledSubagent.revision);
+		expect(reEnabledSubagent.value.antigravitySubagent).toBe(true);
+		expect(reEnabledSubagent.value.antigravityAllowEdits).toBe(false);
 		expect(next.secrets).toEqual([]);
 	});
 

@@ -550,6 +550,43 @@ describe("createAntigravitySubagentRunner", () => {
 			code: "ABORTED",
 		});
 	});
+
+	it("abortActiveEdits() aborts only non-plan edit runs while leaving plan runs intact", async () => {
+		const workspace = await mkdtemp(join(tmpdir(), "agy-abort-edits-"));
+		tempDirs.push(workspace);
+		const planChild = new FakeChildProcess();
+		planChild.pid = 42_421;
+		const editChild = new FakeChildProcess();
+		editChild.pid = 42_422;
+		const children = [planChild, editChild];
+		const planLatch = createSpawnLatch();
+		const editLatch = createSpawnLatch();
+		const latches = [planLatch, editLatch];
+		const killGroup = vi.fn();
+		const runner = createAntigravitySubagentRunner({
+			spawn: () => {
+				latches.shift()!.notifySpawned();
+				return children.shift()! as unknown as ChildProcess;
+			},
+			killProcessGroup: killGroup,
+		});
+
+		const planPromise = runner.run({ prompt: "read", mode: "plan", allowedRoot: workspace });
+		await planLatch.spawned;
+		const editPromise = runner.run({ prompt: "write", mode: "accept-edits", allowedRoot: workspace });
+		await editLatch.spawned;
+
+		runner.abortActiveEdits();
+		expect(killGroup).toHaveBeenCalledWith(42_422, "SIGTERM");
+		expect(killGroup).not.toHaveBeenCalledWith(42_421, "SIGTERM");
+
+		editChild.emit("close", null, "SIGTERM");
+		await expect(editPromise).rejects.toMatchObject({ code: "ABORTED" });
+
+		planChild.stdout.end('{"status":"SUCCESS","response":"Plan completed"}');
+		planChild.emit("close", 0, null);
+		await expect(planPromise).resolves.toEqual({ text: "Plan completed" });
+	});
 });
 
 describe.skipIf(process.platform === "win32")("POSIX real process-group cleanup (R1 & R2)", () => {
@@ -670,7 +707,7 @@ describe("antigravity_delegate tool, workspace binding, and plugin lifecycle", (
 			auth: unusedAuth(),
 			attachments: unusedAttachments(),
 			imagine: unusedImagine(),
-			antigravity: { run, abortActive: vi.fn(), dispose: vi.fn() },
+			antigravity: { run, abortActive: vi.fn(), abortActiveEdits: vi.fn(), dispose: vi.fn() },
 			resolveAntigravityWorkspace: (exec) => (exec.agent?.session ? "/tmp/session-ws" : undefined),
 		});
 		const delegate = tools.find((tool) => tool.name === ANTIGRAVITY_DELEGATE_TOOL);
@@ -712,7 +749,7 @@ describe("antigravity_delegate tool, workspace binding, and plugin lifecycle", (
 			auth: unusedAuth(),
 			attachments: unusedAttachments(),
 			imagine: unusedImagine(),
-			antigravity: { run, abortActive: vi.fn(), dispose: vi.fn() },
+			antigravity: { run, abortActive: vi.fn(), abortActiveEdits: vi.fn(), dispose: vi.fn() },
 		});
 		const delegateNoWs = toolsWithoutWorkspace.find((tool) => tool.name === ANTIGRAVITY_DELEGATE_TOOL);
 		await expect(delegateNoWs!.execute({ prompt: "hello" }, fakeExec(undefined, { id: "s1" }))).rejects.toMatchObject({
@@ -742,11 +779,13 @@ describe("antigravity_delegate tool, workspace binding, and plugin lifecycle", (
 		vi.spyOn(GrokBuildSession.prototype, "loadCachedCatalog").mockResolvedValue(undefined);
 		vi.spyOn(GrokBuildSession.prototype, "refreshLiveCatalog").mockResolvedValue(undefined);
 		const abortActiveSpy = vi.fn();
+		const abortActiveEditsSpy = vi.fn();
 		const disposeSpy = vi.fn();
 		const runSpy = vi.fn(async () => ({ text: "ok" }));
 		vi.spyOn(antigravitySubagent, "createAntigravitySubagentRunner").mockReturnValue({
 			run: runSpy,
 			abortActive: abortActiveSpy,
+			abortActiveEdits: abortActiveEditsSpy,
 			dispose: disposeSpy,
 		});
 
@@ -820,6 +859,19 @@ describe("antigravity_delegate tool, workspace binding, and plugin lifecycle", (
 		currentSettings = { ...DEFAULT_CAPABILITY_SETTINGS, antigravitySubagent: true };
 		settingsWatcher?.(currentSettings, DEFAULT_CAPABILITY_SETTINGS);
 		await vi.waitFor(() => expect(toolRegistry.names).toEqual([ANTIGRAVITY_DELEGATE_TOOL]));
+
+		// Turning antigravityAllowEdits off aborts only edit-mode runs while keeping the tool registered.
+		currentSettings = { ...DEFAULT_CAPABILITY_SETTINGS, antigravitySubagent: true, antigravityAllowEdits: true };
+		settingsWatcher?.(currentSettings, { ...DEFAULT_CAPABILITY_SETTINGS, antigravitySubagent: true });
+		currentSettings = { ...DEFAULT_CAPABILITY_SETTINGS, antigravitySubagent: true, antigravityAllowEdits: false };
+		settingsWatcher?.(currentSettings, {
+			...DEFAULT_CAPABILITY_SETTINGS,
+			antigravitySubagent: true,
+			antigravityAllowEdits: true,
+		});
+		expect(toolRegistry.names).toEqual([ANTIGRAVITY_DELEGATE_TOOL]);
+		expect(abortActiveEditsSpy).toHaveBeenCalledOnce();
+		expect(abortActiveSpy).not.toHaveBeenCalled();
 
 		// Turning the toggle off unregisters the tool and aborts any active child.
 		currentSettings = { ...DEFAULT_CAPABILITY_SETTINGS, antigravitySubagent: false };
