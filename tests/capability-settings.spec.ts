@@ -342,6 +342,16 @@ describe("CapabilitySettingsController with a fake provider", () => {
 		const reEnabledSubagent = await controller.patch({ antigravitySubagent: true }, disabledSubagent.revision);
 		expect(reEnabledSubagent.value.antigravitySubagent).toBe(true);
 		expect(reEnabledSubagent.value.antigravityAllowEdits).toBe(false);
+
+		const turnedOffAgain = await controller.patch({ antigravitySubagent: false }, reEnabledSubagent.revision);
+		const editsWhileOff = await controller.patch({ antigravityAllowEdits: true }, turnedOffAgain.revision);
+		expect(editsWhileOff.value.antigravitySubagent).toBe(false);
+		expect(editsWhileOff.value.antigravityAllowEdits).toBe(false);
+		expect(editsWhileOff.user?.antigravityAllowEdits).toBe(false);
+
+		const reEnabledAfterDirectPatch = await controller.patch({ antigravitySubagent: true }, editsWhileOff.revision);
+		expect(reEnabledAfterDirectPatch.value.antigravitySubagent).toBe(true);
+		expect(reEnabledAfterDirectPatch.value.antigravityAllowEdits).toBe(false);
 		expect(next.secrets).toEqual([]);
 	});
 

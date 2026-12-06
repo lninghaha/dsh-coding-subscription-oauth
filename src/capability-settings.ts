@@ -529,8 +529,17 @@ export class CapabilitySettingsController {
 		}
 		const normalized = normalizeCapabilitySettingsPatch(input);
 		if (mode === "update" && !hasOwnKeys(normalized)) return current;
+		const nextAntigravitySubagent =
+			mode === "update"
+				? (normalized.antigravitySubagent ?? current.value.antigravitySubagent)
+				: (normalized.antigravitySubagent ??
+					current.base?.antigravitySubagent ??
+					DEFAULT_CAPABILITY_SETTINGS.antigravitySubagent);
 		const effectivePatch: CapabilitySettingsPatch =
-			normalized.antigravitySubagent === false ? { ...normalized, antigravityAllowEdits: false } : normalized;
+			!nextAntigravitySubagent &&
+			(normalized.antigravitySubagent === false || normalized.antigravityAllowEdits === true)
+				? { ...normalized, antigravityAllowEdits: false }
+				: normalized;
 		const settings = this.settings!;
 		try {
 			if (mode === "update") {
