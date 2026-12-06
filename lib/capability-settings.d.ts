@@ -11,11 +11,11 @@ import { CAPABILITY_SETTINGS_NAMESPACE } from "./ids.js";
 /** Settings namespace owned by this plugin. */
 export { CAPABILITY_SETTINGS_NAMESPACE } from "./ids.js";
 /** Default-off capability flags. Presence in the user section marks an override. */
-export declare const CAPABILITY_FLAG_KEYS: readonly ["codexSearch", "codexImages", "codexImageEdits", "codexImagesAnyModel", "codexUsage", "codexFast", "grokImagineImage", "grokImagineVideo", "antigravitySubagent"];
+export declare const CAPABILITY_FLAG_KEYS: readonly ["codexSearch", "codexImages", "codexImageEdits", "codexImagesAnyModel", "codexUsage", "codexFast", "grokImagineImage", "grokImagineVideo", "antigravitySubagent", "antigravityAllowEdits"];
 /** Conservative numeric limits persisted beside the flags. */
 export declare const CAPABILITY_LIMIT_KEYS: readonly ["searchResults", "imageCount", "videoArtifactTtlMs"];
 /** Every key the controller admits into secret-free state. */
-export declare const CAPABILITY_SETTINGS_KEYS: readonly ["codexSearch", "codexImages", "codexImageEdits", "codexImagesAnyModel", "codexUsage", "codexFast", "grokImagineImage", "grokImagineVideo", "antigravitySubagent", "searchResults", "imageCount", "videoArtifactTtlMs"];
+export declare const CAPABILITY_SETTINGS_KEYS: readonly ["codexSearch", "codexImages", "codexImageEdits", "codexImagesAnyModel", "codexUsage", "codexFast", "grokImagineImage", "grokImagineVideo", "antigravitySubagent", "antigravityAllowEdits", "searchResults", "imageCount", "videoArtifactTtlMs"];
 export type CapabilityFlagKey = (typeof CAPABILITY_FLAG_KEYS)[number];
 export type CapabilityLimitKey = (typeof CAPABILITY_LIMIT_KEYS)[number];
 export type CapabilitySettingsKey = (typeof CAPABILITY_SETTINGS_KEYS)[number];
@@ -31,6 +31,7 @@ export interface CapabilitySettings {
     readonly grokImagineImage: boolean;
     readonly grokImagineVideo: boolean;
     readonly antigravitySubagent: boolean;
+    readonly antigravityAllowEdits: boolean;
     readonly searchResults: number;
     readonly imageCount: number;
     readonly videoArtifactTtlMs: number;
@@ -71,6 +72,7 @@ export declare const CapabilitySettingsSchema: Schema<Schemastery.ObjectS<{
     grokImagineImage: Schema<boolean, boolean>;
     grokImagineVideo: Schema<boolean, boolean>;
     antigravitySubagent: Schema<boolean, boolean>;
+    antigravityAllowEdits: Schema<boolean, boolean>;
     searchResults: Schema<number, number>;
     imageCount: Schema<number, number>;
     videoArtifactTtlMs: Schema<number, number>;
@@ -84,6 +86,7 @@ export declare const CapabilitySettingsSchema: Schema<Schemastery.ObjectS<{
     grokImagineImage: Schema<boolean, boolean>;
     grokImagineVideo: Schema<boolean, boolean>;
     antigravitySubagent: Schema<boolean, boolean>;
+    antigravityAllowEdits: Schema<boolean, boolean>;
     searchResults: Schema<number, number>;
     imageCount: Schema<number, number>;
     videoArtifactTtlMs: Schema<number, number>;
@@ -99,6 +102,7 @@ export declare const CAPABILITY_SETTINGS_SCHEMA_JSON: Schema<Schemastery.ObjectS
     grokImagineImage: Schema<boolean, boolean>;
     grokImagineVideo: Schema<boolean, boolean>;
     antigravitySubagent: Schema<boolean, boolean>;
+    antigravityAllowEdits: Schema<boolean, boolean>;
     searchResults: Schema<number, number>;
     imageCount: Schema<number, number>;
     videoArtifactTtlMs: Schema<number, number>;
@@ -112,6 +116,7 @@ export declare const CAPABILITY_SETTINGS_SCHEMA_JSON: Schema<Schemastery.ObjectS
     grokImagineImage: Schema<boolean, boolean>;
     grokImagineVideo: Schema<boolean, boolean>;
     antigravitySubagent: Schema<boolean, boolean>;
+    antigravityAllowEdits: Schema<boolean, boolean>;
     searchResults: Schema<number, number>;
     imageCount: Schema<number, number>;
     videoArtifactTtlMs: Schema<number, number>;

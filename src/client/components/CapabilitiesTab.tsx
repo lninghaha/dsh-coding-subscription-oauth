@@ -56,11 +56,11 @@ export function CapabilitiesTab({
 	onPatchCapability,
 }: CapabilitiesTabProps) {
 	const codexToggles = CAPABILITY_TOGGLES.filter(
-		(item) => scope !== "grok" && !item.key.startsWith("grokImagine") && item.key !== "antigravitySubagent",
+		(item) => scope !== "grok" && !item.key.startsWith("grokImagine") && !item.key.startsWith("antigravity"),
 	);
 	const imagineToggles = CAPABILITY_TOGGLES.filter((item) => scope !== "codex" && item.key.startsWith("grokImagine"));
 	const antigravityToggles = CAPABILITY_TOGGLES.filter(
-		(item) => scope === undefined && item.key === "antigravitySubagent",
+		(item) => scope === undefined && item.key.startsWith("antigravity"),
 	);
 
 	return (
@@ -213,10 +213,20 @@ export function CapabilitiesTab({
 							<ul style={listStyle}>
 								{antigravityToggles.map((item) => {
 									const checked = capabilities.value[item.key];
-									const disabled = capabilitiesBusy || !capabilities.writable;
+									const dependencyReason =
+										item.key === "antigravityAllowEdits" && !capabilities.value.antigravitySubagent
+											? t("requiresAntigravitySubagent")
+											: undefined;
+									const disabled = capabilitiesBusy || !capabilities.writable || dependencyReason !== undefined;
 									const switchId = `cap-switch-${item.key}`;
 									return (
-										<li key={item.key}>
+										<li
+											key={item.key}
+											style={{
+												opacity: dependencyReason === undefined ? 1 : 0.65,
+												transition: "opacity 0.15s ease",
+											}}
+										>
 											<div style={{ ...rowStyle, alignItems: "flex-start" }}>
 												<label
 													htmlFor={switchId}
@@ -226,7 +236,7 @@ export function CapabilitiesTab({
 														{t(item.label)}
 													</span>
 													<span id={`cap-hint-${item.key}`} style={{ display: "block", ...hintStyle }}>
-														{t(item.hint)}
+														{dependencyReason ?? t(item.hint)}
 													</span>
 												</label>
 												<ToggleSwitch

@@ -694,7 +694,7 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 	const antigravityDelegate = defineTool({
 		name: ANTIGRAVITY_DELEGATE_TOOL,
 		description:
-			"Delegate a task to the local unmodified Antigravity CLI (agy -p) using your Google AI / Antigravity subscription quota without extracting tokens or bypassing the official runtime. Defaults to read-only plan mode with sandbox enabled inside the current session workspace.",
+			"Delegate a task to the local unmodified Antigravity CLI (agy -p) using your Google AI / Antigravity subscription quota without extracting tokens or bypassing the official runtime. Defaults to read-only plan mode with sandbox enabled inside the current session workspace; non-plan modes (accept-edits, auto) also require antigravityAllowEdits to be enabled.",
 		parameters: {
 			prompt: {
 				...promptParameter,
@@ -707,7 +707,8 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 			mode: {
 				type: "string",
 				enum: [...ANTIGRAVITY_MODES],
-				description: "Optional Antigravity execution mode (plan, accept-edits, auto). Defaults to plan.",
+				description:
+					"Optional Antigravity execution mode (plan, accept-edits, auto). Defaults to plan; accept-edits and auto require antigravityAllowEdits to be enabled.",
 			},
 			effort: {
 				type: "string",
@@ -747,7 +748,7 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 			const settings = options.current();
 			if (!settings.antigravitySubagent) disabled(ANTIGRAVITY_DELEGATE_TOOL);
 			const workspace = options.resolveAntigravityWorkspace?.(exec);
-			if (options.resolveAntigravityWorkspace !== undefined && workspace === undefined) {
+			if (workspace === undefined) {
 				throw new LlmError("antigravity_delegate requires an active session working directory", "INVALID_ARGS");
 			}
 			const input: AntigravityDelegateInput = validateAntigravityInput({
@@ -759,8 +760,14 @@ export async function createCapabilityTools(options: CapabilityToolsOptions): Pr
 				...(args.timeoutMs === undefined ? {} : { timeoutMs: args.timeoutMs }),
 				...(args.sandbox === undefined ? {} : { sandbox: args.sandbox }),
 				...(args.cwd === undefined ? {} : { cwd: args.cwd }),
-				...(workspace === undefined ? {} : { allowedRoot: workspace }),
+				allowedRoot: workspace,
 			});
+			if (input.mode !== "plan" && !settings.antigravityAllowEdits) {
+				throw new LlmError(
+					"Non-plan Antigravity modes (accept-edits, auto) require antigravityAllowEdits to be enabled",
+					"INVALID_ARGS",
+				);
+			}
 			const result = await antigravityRunner.run(input, exec.signal);
 			return {
 				text: result.text,

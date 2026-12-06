@@ -27,7 +27,7 @@ export const ANTIGRAVITY_MAX_RESULT_CHARS = 65_536;
 const MAX_OUTPUT_BYTES = 2 * 1024 * 1024;
 const MAX_FLAG_VALUE_LENGTH = 256;
 const SIGKILL_GRACE_MS = 2_000;
-const TRUNCATED_SUFFIX = "\n… [truncated to 64 KB]";
+const TRUNCATED_SUFFIX = `\n… [truncated to ${String(ANTIGRAVITY_MAX_RESULT_CHARS)} characters]`;
 
 const ALLOWED_ENV_EXACT = new Set([
 	"PATH",
@@ -45,9 +45,11 @@ const ALLOWED_ENV_EXACT = new Set([
 	"NODE_EXTRA_CA_CERTS",
 	"HTTP_PROXY",
 	"HTTPS_PROXY",
+	"ALL_PROXY",
 	"NO_PROXY",
 	"http_proxy",
 	"https_proxy",
+	"all_proxy",
 	"no_proxy",
 ]);
 
@@ -212,49 +214,39 @@ export function buildAntigravityEnv(baseEnv: NodeJS.ProcessEnv = process.env): R
 	return env;
 }
 
-/** Resolve and validate `cwd` (and confine it inside `allowedRoot` when supplied) before spawning. */
-export async function resolveAntigravityCwd(cwd?: string, allowedRoot?: string): Promise<string | undefined> {
-	if (allowedRoot !== undefined) {
-		let realRoot: string;
-		try {
-			realRoot = await realpath(allowedRoot);
-			const rootInfo = await stat(realRoot);
-			if (!rootInfo.isDirectory()) {
-				throw new LlmError("Session working directory is not a directory", "INVALID_ARGS");
-			}
-		} catch (error: unknown) {
-			if (error instanceof LlmError) throw error;
-			throw new LlmError("Session working directory does not exist or is not accessible", "INVALID_ARGS");
-		}
-		const requested = cwd === undefined ? realRoot : resolve(realRoot, cwd);
-		let realTarget: string;
-		try {
-			realTarget = await realpath(requested);
-			const targetInfo = await stat(realTarget);
-			if (!targetInfo.isDirectory()) {
-				throw new LlmError("cwd must be a directory", "INVALID_ARGS");
-			}
-		} catch (error: unknown) {
-			if (error instanceof LlmError) throw error;
-			throw new LlmError("cwd does not exist or is not a directory", "INVALID_ARGS");
-		}
-		const rootPrefix = realRoot.endsWith(sep) ? realRoot : `${realRoot}${sep}`;
-		if (realTarget !== realRoot && !realTarget.startsWith(rootPrefix)) {
-			throw new LlmError("cwd must be inside the current session working directory", "INVALID_ARGS");
-		}
-		return realTarget;
+/** Resolve and validate `cwd` confined inside `allowedRoot` before spawning. */
+export async function resolveAntigravityCwd(cwd?: string, allowedRoot?: string): Promise<string> {
+	if (allowedRoot === undefined) {
+		throw new LlmError("allowedRoot is required for Antigravity workspace confinement", "INVALID_ARGS");
 	}
-	if (cwd === undefined) return undefined;
+	let realRoot: string;
 	try {
-		const info = await stat(cwd);
-		if (!info.isDirectory()) {
+		realRoot = await realpath(allowedRoot);
+		const rootInfo = await stat(realRoot);
+		if (!rootInfo.isDirectory()) {
+			throw new LlmError("Session working directory is not a directory", "INVALID_ARGS");
+		}
+	} catch (error: unknown) {
+		if (error instanceof LlmError) throw error;
+		throw new LlmError("Session working directory does not exist or is not accessible", "INVALID_ARGS");
+	}
+	const requested = cwd === undefined ? realRoot : resolve(realRoot, cwd);
+	let realTarget: string;
+	try {
+		realTarget = await realpath(requested);
+		const targetInfo = await stat(realTarget);
+		if (!targetInfo.isDirectory()) {
 			throw new LlmError("cwd must be a directory", "INVALID_ARGS");
 		}
 	} catch (error: unknown) {
 		if (error instanceof LlmError) throw error;
 		throw new LlmError("cwd does not exist or is not a directory", "INVALID_ARGS");
 	}
-	return cwd;
+	const rootPrefix = realRoot.endsWith(sep) ? realRoot : `${realRoot}${sep}`;
+	if (realTarget !== realRoot && !realTarget.startsWith(rootPrefix)) {
+		throw new LlmError("cwd must be inside the current session working directory", "INVALID_ARGS");
+	}
+	return realTarget;
 }
 
 function extractTextField(value: unknown): string | undefined {
@@ -298,12 +290,14 @@ function recordErrorToLlmError(record: Record<string, unknown>): LlmError | unde
 	const status = typeof record["status"] === "string" ? record["status"].trim() : undefined;
 	const finishedReason = typeof record["finished_reason"] === "string" ? record["finished_reason"].trim() : undefined;
 	const isError = record["is_error"] === true;
-	const rawError = extractTextField(record["error"]) ?? extractTextField(record["message"]);
+	const explicitError = extractTextField(record["error"]);
+	const statusFailed = status !== undefined && status !== "SUCCESS";
 
 	if (finishedReason === "print_timeout") {
 		return new LlmError("Antigravity CLI timed out before completing the response", "TIMEOUT");
 	}
-	if ((status !== undefined && status !== "SUCCESS") || isError || rawError !== undefined) {
+	if (statusFailed || isError || explicitError !== undefined) {
+		const rawError = explicitError ?? (status !== "SUCCESS" ? extractTextField(record["message"]) : undefined);
 		const reason = rawError !== undefined ? safeMessage(rawError) : status ? safeMessage(status) : "unknown error";
 		return new LlmError(`Antigravity CLI reported an error: ${reason}`, "SERVER");
 	}
@@ -457,6 +451,16 @@ export function createAntigravitySubagentRunner(
 					return;
 				}
 
+				const signalProcessGroupBestEffort = (sig: NodeJS.Signals): void => {
+					const pid = child.pid;
+					if (typeof pid !== "number" || pid <= 0) return;
+					try {
+						killProcessGroup(pid, sig);
+					} catch {
+						// Ignore ESRCH or already-exited process group.
+					}
+				};
+
 				const sendSignal = (sig: NodeJS.Signals): void => {
 					const pid = child.pid;
 					if (typeof pid === "number" && pid > 0) {
@@ -546,6 +550,11 @@ export function createAntigravitySubagentRunner(
 				child.once("close", (code, closeSignal) => {
 					if (settled) return;
 					settled = true;
+					if (terminating) {
+						signalProcessGroupBestEffort("SIGKILL");
+					} else {
+						signalProcessGroupBestEffort("SIGTERM");
+					}
 					cleanup();
 					if (terminationError !== undefined) {
 						rejectPromise(terminationError);

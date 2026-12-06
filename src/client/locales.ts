@@ -257,7 +257,10 @@ export const en = {
 	antigravitySubagentSectionTitle: "Google Antigravity CLI delegation",
 	capAntigravitySubagent: "Antigravity subagent (agy -p)",
 	capAntigravitySubagentHint:
-		"Delegate tasks to the local unmodified agy CLI using your Google AI / Antigravity subscription without extracting tokens. Defaults to sandboxed plan mode; editing modes can modify workspace files and consume quota.",
+		"Delegate tasks to the local unmodified agy CLI using your Google AI / Antigravity subscription without extracting tokens. Defaults to sandboxed plan mode; non-plan edit modes remain blocked unless enabled below.",
+	capAntigravityAllowEdits: "Allow Antigravity edit modes",
+	capAntigravityAllowEditsHint:
+		"Allow accept-edits and auto modes when delegating to agy -p (requires sandboxed session workspace). Off by default.",
 	usageTitle: "Codex quota",
 	usageLoading: "Loading Codex quota…",
 	usageUnavailable: "Codex quota is not available right now.",
@@ -368,6 +371,7 @@ export const en = {
 	deselectAll: "Hide all",
 	resetModelsDefault: "Use default model set",
 	requiresCodexImages: "Turn on Codex images first.",
+	requiresAntigravitySubagent: "Turn on Antigravity subagent first.",
 	requiresCodexSignIn: "Sign in to OpenAI Codex first.",
 	requiresImagineCredential: "Configure the separate Grok Imagine credential first.",
 	openCodexAccount: "Open Codex account",
@@ -643,7 +647,9 @@ export const zh: { [Key in GrokBuildSettingsKey]: string } = {
 	antigravitySubagentSectionTitle: "Google Antigravity CLI 委派",
 	capAntigravitySubagent: "Antigravity 子代理（agy -p）",
 	capAntigravitySubagentHint:
-		"通过本机未修改的 agy CLI 委派任务，使用你的 Google AI / Antigravity 订阅额度且不提取 OAuth 令牌。默认以沙箱只读 plan 模式运行；编辑模式会修改工作区文件并消耗配额。",
+		"通过本机未修改的 agy CLI 委派任务，使用你的 Google AI / Antigravity 订阅额度且不提取 OAuth 令牌。默认以沙箱只读 plan 模式运行；除非下方单独开启，否则禁止编辑模式。",
+	capAntigravityAllowEdits: "允许 Antigravity 编辑模式",
+	capAntigravityAllowEditsHint: "允许向 agy -p 传入 accept-edits 和 auto 模式（仍受沙箱与会话工作区限制）。默认关闭。",
 	usageTitle: "Codex 额度",
 	usageLoading: "正在加载 Codex 额度…",
 	usageUnavailable: "当前无法读取 Codex 额度。",
@@ -751,6 +757,7 @@ export const zh: { [Key in GrokBuildSettingsKey]: string } = {
 	deselectAll: "全部隐藏",
 	resetModelsDefault: "使用默认模型集合",
 	requiresCodexImages: "需先开启 Codex 出图。",
+	requiresAntigravitySubagent: "需先开启 Antigravity 子代理。",
 	requiresCodexSignIn: "请先登录 OpenAI Codex。",
 	requiresImagineCredential: "请先配置独立的 Grok Imagine 凭据。",
 	openCodexAccount: "前往 Codex 账户",

@@ -1,6 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
@@ -115,8 +115,12 @@ class FakeToolRegistry implements CapabilityToolRegistry {
 	}
 }
 
-async function settleMicrotasks(): Promise<void> {
-	for (let i = 0; i < 6; i += 1) await Promise.resolve();
+function createSpawnLatch(): { spawned: Promise<void>; notifySpawned: () => void } {
+	let notifySpawned!: () => void;
+	const spawned = new Promise<void>((resolveSpawn) => {
+		notifySpawned = resolveSpawn;
+	});
+	return { spawned, notifySpawned };
 }
 
 const tempDirs: string[] = [];
@@ -232,7 +236,28 @@ describe("parseAntigravityOutput", () => {
 		const huge = "a".repeat(ANTIGRAVITY_MAX_RESULT_CHARS + 500);
 		const truncated = parseAntigravityOutput(JSON.stringify({ status: "SUCCESS", response: huge }));
 		expect(truncated.text.length).toBeLessThan(ANTIGRAVITY_MAX_RESULT_CHARS + 64);
-		expect(truncated.text).toContain("[truncated to 64 KB]");
+		expect(truncated.text).toContain(`[truncated to ${String(ANTIGRAVITY_MAX_RESULT_CHARS)} characters]`);
+	});
+
+	it("ignores message on SUCCESS status and surfaces message when status is not SUCCESS", () => {
+		expect(
+			parseAntigravityOutput(
+				JSON.stringify({
+					status: "SUCCESS",
+					response: "Done.",
+					message: "Informational notice",
+				}),
+			),
+		).toEqual({ text: "Done." });
+
+		expect(() =>
+			parseAntigravityOutput(
+				JSON.stringify({
+					status: "ERROR",
+					message: "bad request",
+				}),
+			),
+		).toThrowError(expect.objectContaining({ code: "SERVER", message: expect.stringContaining("bad request") }));
 	});
 
 	it("fails on print_timeout with partial output, ERROR status, and empty responses", () => {
@@ -274,6 +299,7 @@ describe("resolveAntigravityCwd and buildAntigravityEnv", () => {
 		await expect(resolveAntigravityCwd("../", root)).rejects.toMatchObject({ code: "INVALID_ARGS" });
 		await expect(resolveAntigravityCwd(outside, root)).rejects.toMatchObject({ code: "INVALID_ARGS" });
 		await expect(resolveAntigravityCwd(join(root, "missing"), root)).rejects.toMatchObject({ code: "INVALID_ARGS" });
+		await expect(resolveAntigravityCwd(undefined, undefined)).rejects.toMatchObject({ code: "INVALID_ARGS" });
 		await expect(resolveAntigravityCwd("/definitely/missing/dir")).rejects.toMatchObject({ code: "INVALID_ARGS" });
 	});
 
@@ -284,6 +310,8 @@ describe("resolveAntigravityCwd and buildAntigravityEnv", () => {
 			LC_ALL: "en_US.UTF-8",
 			XDG_CONFIG_HOME: "/home/user/.config",
 			ANTIGRAVITY_PROFILE: "work",
+			ALL_PROXY: "socks5://127.0.0.1:1080",
+			all_proxy: "socks5://127.0.0.1:1081",
 			OPENAI_API_KEY: "sk-secret",
 			XAI_API_KEY: "xai-secret",
 			ANTHROPIC_API_KEY: "sk-ant-secret",
@@ -294,6 +322,8 @@ describe("resolveAntigravityCwd and buildAntigravityEnv", () => {
 			LC_ALL: "en_US.UTF-8",
 			XDG_CONFIG_HOME: "/home/user/.config",
 			ANTIGRAVITY_PROFILE: "work",
+			ALL_PROXY: "socks5://127.0.0.1:1080",
+			all_proxy: "socks5://127.0.0.1:1081",
 		});
 	});
 });
@@ -305,16 +335,15 @@ describe("createAntigravitySubagentRunner", () => {
 		const realWorkspace = await realpath(workspace);
 
 		const child = new FakeChildProcess();
-		let markSpawned!: () => void;
-		const spawned = new Promise<void>((resolveSpawn) => {
-			markSpawned = resolveSpawn;
-		});
+		const { spawned, notifySpawned } = createSpawnLatch();
 		const spawnMock = vi.fn<AntigravitySpawnFn>(() => {
-			markSpawned();
+			notifySpawned();
 			return child as unknown as ChildProcess;
 		});
+		const killGroup = vi.fn();
 		const runner = createAntigravitySubagentRunner({
 			spawn: spawnMock,
+			killProcessGroup: killGroup,
 			baseEnv: { PATH: "/usr/bin", HOME: "/home/u", OPENAI_API_KEY: "sk-secret" },
 		});
 
@@ -324,6 +353,7 @@ describe("createAntigravitySubagentRunner", () => {
 		child.emit("close", 0, null);
 
 		await expect(pending).resolves.toEqual({ text: "All checks passed", conversationId: "c-1" });
+		expect(killGroup).toHaveBeenCalledWith(42_420, "SIGTERM");
 		expect(spawnMock).toHaveBeenCalledWith(
 			"agy",
 			[
@@ -350,25 +380,39 @@ describe("createAntigravitySubagentRunner", () => {
 	});
 
 	it("surfaces agy JSON error message on exit code 1 and omits spawnargs cause on ENOENT", async () => {
+		const workspace = await mkdtemp(join(tmpdir(), "agy-err-"));
+		tempDirs.push(workspace);
 		const failChild = new FakeChildProcess();
+		const failLatch = createSpawnLatch();
+		const failKillGroup = vi.fn();
 		const failRunner = createAntigravitySubagentRunner({
-			spawn: () => failChild as unknown as ChildProcess,
+			spawn: () => {
+				failLatch.notifySpawned();
+				return failChild as unknown as ChildProcess;
+			},
+			killProcessGroup: failKillGroup,
 		});
-		const failPromise = failRunner.run({ prompt: "hi" });
-		await settleMicrotasks();
+		const failPromise = failRunner.run({ prompt: "hi", allowedRoot: workspace });
+		await failLatch.spawned;
 		failChild.stdout.end('{"status":"ERROR","error":"conversation \\"conv-1\\" not found"}');
 		failChild.emit("close", 1, null);
 		await expect(failPromise).rejects.toMatchObject({
 			code: "SERVER",
 			message: expect.stringContaining('conversation "conv-1" not found'),
 		});
+		expect(failKillGroup).toHaveBeenCalledWith(42_420, "SIGTERM");
 
 		const missingChild = new FakeChildProcess();
+		const missingLatch = createSpawnLatch();
 		const missingRunner = createAntigravitySubagentRunner({
-			spawn: () => missingChild as unknown as ChildProcess,
+			spawn: () => {
+				missingLatch.notifySpawned();
+				return missingChild as unknown as ChildProcess;
+			},
+			killProcessGroup: vi.fn(),
 		});
-		const missingPromise = missingRunner.run({ prompt: "super-secret-prompt" });
-		await settleMicrotasks();
+		const missingPromise = missingRunner.run({ prompt: "super-secret-prompt", allowedRoot: workspace });
+		await missingLatch.spawned;
 		const enoent = Object.assign(new Error("spawn agy ENOENT"), {
 			code: "ENOENT",
 			spawnargs: ["-p", "super-secret-prompt"],
@@ -383,45 +427,58 @@ describe("createAntigravitySubagentRunner", () => {
 		}
 	});
 
-	it("waits for child close on AbortSignal, kills the process group, and rejects with ABORTED", async () => {
+	it("waits for child close on AbortSignal, kills the process group, escalates SIGKILL on close, and rejects with ABORTED", async () => {
+		const workspace = await mkdtemp(join(tmpdir(), "agy-abort-"));
+		tempDirs.push(workspace);
 		const abortChild = new FakeChildProcess();
+		const { spawned, notifySpawned } = createSpawnLatch();
 		const killGroup = vi.fn();
 		const abortController = new AbortController();
 		const runner = createAntigravitySubagentRunner({
-			spawn: () => abortChild as unknown as ChildProcess,
+			spawn: () => {
+				notifySpawned();
+				return abortChild as unknown as ChildProcess;
+			},
 			killProcessGroup: killGroup,
 		});
 
 		let settled = false;
-		const promise = runner.run({ prompt: "hi" }, abortController.signal).finally(() => {
+		const promise = runner.run({ prompt: "hi", allowedRoot: workspace }, abortController.signal).finally(() => {
 			settled = true;
 		});
-		await settleMicrotasks();
+		await spawned;
 
 		abortController.abort();
-		await settleMicrotasks();
+		await Promise.resolve();
 		expect(killGroup).toHaveBeenCalledWith(42_420, "SIGTERM");
 		expect(settled).toBe(false);
 
 		abortChild.emit("close", null, "SIGTERM");
 		await expect(promise).rejects.toMatchObject({ code: "ABORTED" });
+		expect(killGroup).toHaveBeenCalledWith(42_420, "SIGKILL");
 	});
 
 	it("waits timeoutMs + grace, escalates SIGTERM to SIGKILL after 2s, and rejects with TIMEOUT after close", async () => {
+		const workspace = await mkdtemp(join(tmpdir(), "agy-timeout-"));
+		tempDirs.push(workspace);
 		vi.useFakeTimers();
 		const timeoutChild = new FakeChildProcess();
+		const { spawned, notifySpawned } = createSpawnLatch();
 		const killGroup = vi.fn();
 		const runner = createAntigravitySubagentRunner({
-			spawn: () => timeoutChild as unknown as ChildProcess,
+			spawn: () => {
+				notifySpawned();
+				return timeoutChild as unknown as ChildProcess;
+			},
 			killProcessGroup: killGroup,
 		});
 
 		let settled = false;
-		const promise = runner.run({ prompt: "hi", timeoutMs: 10_000 }).catch((error) => {
+		const promise = runner.run({ prompt: "hi", timeoutMs: 10_000, allowedRoot: workspace }).catch((error) => {
 			settled = true;
 			return error;
 		});
-		await settleMicrotasks();
+		await spawned;
 
 		await vi.advanceTimersByTimeAsync(10_000 + ANTIGRAVITY_OUTER_TIMEOUT_GRACE_MS);
 		expect(killGroup).toHaveBeenCalledWith(42_420, "SIGTERM");
@@ -437,44 +494,170 @@ describe("createAntigravitySubagentRunner", () => {
 	});
 
 	it("terminates and rejects with SERVER when stdout exceeds 2 MiB", async () => {
+		const workspace = await mkdtemp(join(tmpdir(), "agy-big-"));
+		tempDirs.push(workspace);
 		const bigChild = new FakeChildProcess();
+		const { spawned, notifySpawned } = createSpawnLatch();
 		const killGroup = vi.fn();
 		const runner = createAntigravitySubagentRunner({
-			spawn: () => bigChild as unknown as ChildProcess,
+			spawn: () => {
+				notifySpawned();
+				return bigChild as unknown as ChildProcess;
+			},
 			killProcessGroup: killGroup,
 		});
 
-		const promise = runner.run({ prompt: "big" });
-		await settleMicrotasks();
+		const promise = runner.run({ prompt: "big", allowedRoot: workspace });
+		await spawned;
 		bigChild.stdout.write(Buffer.alloc(2 * 1024 * 1024 + 1, 97));
 		expect(killGroup).toHaveBeenCalledWith(42_420, "SIGTERM");
 		bigChild.emit("close", null, "SIGTERM");
 		await expect(promise).rejects.toMatchObject({ code: "SERVER", message: expect.stringContaining("size limit") });
+		expect(killGroup).toHaveBeenCalledWith(42_420, "SIGKILL");
 	});
 
 	it("aborts in-flight invocations on abortActive() and dispose()", async () => {
+		const workspace = await mkdtemp(join(tmpdir(), "agy-dispose-"));
+		tempDirs.push(workspace);
 		const child1 = new FakeChildProcess();
 		const child2 = new FakeChildProcess();
 		const children = [child1, child2];
+		const latch1 = createSpawnLatch();
+		const latch2 = createSpawnLatch();
+		const latches = [latch1, latch2];
 		const killGroup = vi.fn();
 		const runner = createAntigravitySubagentRunner({
-			spawn: () => children.shift()! as unknown as ChildProcess,
+			spawn: () => {
+				latches.shift()!.notifySpawned();
+				return children.shift()! as unknown as ChildProcess;
+			},
 			killProcessGroup: killGroup,
 		});
 
-		const p1 = runner.run({ prompt: "first" });
-		await settleMicrotasks();
+		const p1 = runner.run({ prompt: "first", allowedRoot: workspace });
+		await latch1.spawned;
 		runner.abortActive();
 		expect(killGroup).toHaveBeenCalledWith(42_420, "SIGTERM");
 		child1.emit("close", null, "SIGTERM");
 		await expect(p1).rejects.toMatchObject({ code: "ABORTED" });
 
-		const p2 = runner.run({ prompt: "second" });
-		await settleMicrotasks();
+		const p2 = runner.run({ prompt: "second", allowedRoot: workspace });
+		await latch2.spawned;
 		runner.dispose();
 		child2.emit("close", null, "SIGTERM");
 		await expect(p2).rejects.toMatchObject({ code: "ABORTED" });
-		await expect(runner.run({ prompt: "after dispose" })).rejects.toMatchObject({ code: "ABORTED" });
+		await expect(runner.run({ prompt: "after dispose", allowedRoot: workspace })).rejects.toMatchObject({
+			code: "ABORTED",
+		});
+	});
+});
+
+describe.skipIf(process.platform === "win32")("POSIX real process-group cleanup (R1 & R2)", () => {
+	async function waitForPidFile(pidFile: string): Promise<number> {
+		let pid = 0;
+		await vi.waitFor(
+			async () => {
+				const raw = (await readFile(pidFile, "utf8")).trim();
+				const parsed = Number.parseInt(raw, 10);
+				expect(Number.isInteger(parsed) && parsed > 0).toBe(true);
+				pid = parsed;
+			},
+			{ timeout: 3_000, interval: 25 },
+		);
+		return pid;
+	}
+
+	async function waitForProcessExit(pid: number): Promise<void> {
+		await vi.waitFor(
+			() => {
+				let alive = false;
+				try {
+					process.kill(pid, 0);
+					alive = true;
+				} catch (error) {
+					expect((error as NodeJS.ErrnoException).code).toBe("ESRCH");
+				}
+				expect(alive).toBe(false);
+			},
+			{ timeout: 3_000, interval: 25 },
+		);
+	}
+
+	it("R1: sends SIGKILL to the process group on close after termination so SIGTERM-ignoring grandchildren die", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "agy-posix-r1-"));
+		tempDirs.push(dir);
+		const pidFile = join(dir, "grandchild.pid");
+		const script = join(dir, "fake-agy-r1.sh");
+		await writeFile(
+			script,
+			[
+				"#!/bin/sh",
+				`sh -c 'trap "" TERM; sleep 60' </dev/null >/dev/null 2>&1 &`,
+				`echo $! > "${pidFile}"`,
+				"trap 'exit 0' TERM",
+				"while :; do sleep 1; done",
+			].join("\n"),
+			"utf8",
+		);
+		await chmod(script, 0o755);
+
+		const runner = createAntigravitySubagentRunner({ binary: script });
+		const controller = new AbortController();
+		const pending = runner.run({ prompt: "r1", allowedRoot: dir }, controller.signal);
+
+		let grandchildPid: number | undefined;
+		try {
+			grandchildPid = await waitForPidFile(pidFile);
+			expect(() => process.kill(grandchildPid!, 0)).not.toThrow();
+
+			controller.abort();
+			await expect(pending).rejects.toMatchObject({ code: "ABORTED" });
+			await waitForProcessExit(grandchildPid);
+		} finally {
+			if (grandchildPid !== undefined) {
+				try {
+					process.kill(grandchildPid, "SIGKILL");
+				} catch {
+					// Already exited.
+				}
+			}
+		}
+	});
+
+	it("R2: sends best-effort SIGTERM to the process group after normal close so background children do not linger", async () => {
+		const dir = await mkdtemp(join(tmpdir(), "agy-posix-r2-"));
+		tempDirs.push(dir);
+		const pidFile = join(dir, "grandchild.pid");
+		const script = join(dir, "fake-agy-r2.sh");
+		await writeFile(
+			script,
+			[
+				"#!/bin/sh",
+				"sleep 60 </dev/null >/dev/null 2>&1 &",
+				`echo $! > "${pidFile}"`,
+				'printf \'{"status":"SUCCESS","response":"done"}\\n\'',
+				"exit 0",
+			].join("\n"),
+			"utf8",
+		);
+		await chmod(script, 0o755);
+
+		const runner = createAntigravitySubagentRunner({ binary: script });
+		let grandchildPid: number | undefined;
+		try {
+			const result = await runner.run({ prompt: "r2", allowedRoot: dir });
+			expect(result).toEqual({ text: "done" });
+			grandchildPid = await waitForPidFile(pidFile);
+			await waitForProcessExit(grandchildPid);
+		} finally {
+			if (grandchildPid !== undefined) {
+				try {
+					process.kill(grandchildPid, "SIGKILL");
+				} catch {
+					// Already exited.
+				}
+			}
+		}
 	});
 });
 
@@ -508,6 +691,33 @@ describe("antigravity_delegate tool, workspace binding, and plugin lifecycle", (
 		expect(delegate!.output.render({ prompt: "hello" }, output as { text: string })).toEqual([
 			{ type: "text", text: "Delegated result" },
 		]);
+
+		// R3: non-plan edit modes fail closed unless antigravityAllowEdits is enabled.
+		await expect(
+			delegate!.execute({ prompt: "edit", mode: "accept-edits" }, fakeExec(undefined, { id: "s1" })),
+		).rejects.toMatchObject({ code: "INVALID_ARGS" });
+		await expect(
+			delegate!.execute({ prompt: "auto", mode: "auto" }, fakeExec(undefined, { id: "s1" })),
+		).rejects.toMatchObject({ code: "INVALID_ARGS" });
+		expect(run).toHaveBeenCalledTimes(1);
+
+		current = { ...DEFAULT_CAPABILITY_SETTINGS, antigravitySubagent: true, antigravityAllowEdits: true };
+		await delegate!.execute({ prompt: "edit", mode: "accept-edits" }, fakeExec(undefined, { id: "s1" }));
+		await delegate!.execute({ prompt: "auto", mode: "auto" }, fakeExec(undefined, { id: "s1" }));
+		expect(run).toHaveBeenCalledTimes(3);
+
+		// Fails closed when resolveAntigravityWorkspace is omitted.
+		const toolsWithoutWorkspace = await createCapabilityTools({
+			current: () => current,
+			auth: unusedAuth(),
+			attachments: unusedAttachments(),
+			imagine: unusedImagine(),
+			antigravity: { run, abortActive: vi.fn(), dispose: vi.fn() },
+		});
+		const delegateNoWs = toolsWithoutWorkspace.find((tool) => tool.name === ANTIGRAVITY_DELEGATE_TOOL);
+		await expect(delegateNoWs!.execute({ prompt: "hello" }, fakeExec(undefined, { id: "s1" }))).rejects.toMatchObject({
+			code: "INVALID_ARGS",
+		});
 	});
 
 	it("registers and unregisters dynamically as antigravitySubagent toggles", () => {

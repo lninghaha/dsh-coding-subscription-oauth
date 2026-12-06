@@ -59,8 +59,8 @@ export declare function validateAntigravityInput(input: AntigravityDelegateInput
 export declare function buildAntigravityArgs(input: AntigravityDelegateInput): string[];
 /** Build an allowlisted environment object so host provider keys do not leak to `agy`. */
 export declare function buildAntigravityEnv(baseEnv?: NodeJS.ProcessEnv): Record<string, string>;
-/** Resolve and validate `cwd` (and confine it inside `allowedRoot` when supplied) before spawning. */
-export declare function resolveAntigravityCwd(cwd?: string, allowedRoot?: string): Promise<string | undefined>;
+/** Resolve and validate `cwd` confined inside `allowedRoot` before spawning. */
+export declare function resolveAntigravityCwd(cwd?: string, allowedRoot?: string): Promise<string>;
 /** Extract structured error info from stdout when `agy` exits non-zero. */
 export declare function extractAntigravityError(stdout: string): LlmError | undefined;
 /** Parse JSON or plain-text stdout emitted by `agy -p --output-format json`. */

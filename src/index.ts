@@ -794,10 +794,13 @@ async function applyOwned(ctx: Context, config: Config): Promise<void> {
 			})
 		).filter((definition) => ANTIGRAVITY_TOOL_NAMES.has(definition.name));
 		let previousAntigravity = runtime.current().antigravitySubagent;
+		let previousAntigravityAllowEdits = runtime.current().antigravityAllowEdits;
 		const releaseAntigravityWatcher = runtime.subscribe((settings) => {
 			const wasEnabled = previousAntigravity;
+			const wereEditsAllowed = previousAntigravityAllowEdits;
 			previousAntigravity = settings.antigravitySubagent;
-			if (wasEnabled && !settings.antigravitySubagent) {
+			previousAntigravityAllowEdits = settings.antigravityAllowEdits;
+			if ((wasEnabled && !settings.antigravitySubagent) || (wereEditsAllowed && !settings.antigravityAllowEdits)) {
 				antigravity.abortActive();
 			}
 		});

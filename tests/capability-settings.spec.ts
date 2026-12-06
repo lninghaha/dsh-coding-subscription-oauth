@@ -163,6 +163,7 @@ describe("capability settings schema", () => {
 			grokImagineImage: false,
 			grokImagineVideo: false,
 			antigravitySubagent: false,
+			antigravityAllowEdits: false,
 		});
 		expect(capabilityLimits(DEFAULT_CAPABILITY_SETTINGS)).toEqual({
 			searchResults: CAPABILITY_SETTINGS_BOUNDS.searchResults.default,

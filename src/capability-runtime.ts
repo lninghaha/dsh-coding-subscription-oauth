@@ -311,6 +311,7 @@ function sameSettings(left: CapabilitySettings, right: CapabilitySettings): bool
 		left.grokImagineImage === right.grokImagineImage &&
 		left.grokImagineVideo === right.grokImagineVideo &&
 		left.antigravitySubagent === right.antigravitySubagent &&
+		left.antigravityAllowEdits === right.antigravityAllowEdits &&
 		left.searchResults === right.searchResults &&
 		left.imageCount === right.imageCount &&
 		left.videoArtifactTtlMs === right.videoArtifactTtlMs

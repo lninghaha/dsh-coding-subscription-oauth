@@ -131,6 +131,7 @@ export const CAPABILITY_TOGGLES: readonly {
 	{ key: "grokImagineImage", label: "capGrokImagineImage", hint: "capGrokImagineImageHint" },
 	{ key: "grokImagineVideo", label: "capGrokImagineVideo", hint: "capGrokImagineVideoHint" },
 	{ key: "antigravitySubagent", label: "capAntigravitySubagent", hint: "capAntigravitySubagentHint" },
+	{ key: "antigravityAllowEdits", label: "capAntigravityAllowEdits", hint: "capAntigravityAllowEditsHint" },
 ];
 
 export const CAPABILITY_LIMITS: readonly {
